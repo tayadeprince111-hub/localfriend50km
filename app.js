@@ -16,6 +16,37 @@ const storage = firebase.storage();
 let currentUser = null;
 let selectedFriend = null;
 let allUsersList = [];
+let selectedProfileBase64 = "";
+
+// डीफॉल्ट अवतार फोटो बनवणे
+function getAvatar(user) {
+    if (user.photo && user.photo.length > 10) return user.photo;
+    const firstLetter = user.name ? user.name.charAt(0).toUpperCase() : "U";
+    return `https://ui-avatars.com{encodeURIComponent(firstLetter)}&background=007bff&color=fff`;
+}
+
+// प्रोफाइल फोटो निवडल्यावर लहान करून प्रिव्ह्यू दाखवणे
+function previewProfilePic() {
+    const file = document.getElementById('profile-pic-input').files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+            const canvas = document.createElement('canvas');
+            const size = 150;
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, size, size);
+            selectedProfileBase64 = canvas.toDataURL('image/jpeg', 0.7);
+            document.getElementById('preview-avatar').src = selectedProfileBase64;
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+}
 
 // २. युनिक आयडीने रजिस्ट्रेशन किंवा लॉगिन करणे
 function registerOrLoginUser() {
@@ -42,7 +73,14 @@ function registerOrLoginUser() {
                 currentUser = doc.data();
                 currentUser.lat = pos.coords.latitude;
                 currentUser.lon = pos.coords.longitude;
-                userRef.update({ lat: currentUser.lat, lon: currentUser.lon });
+                if (!currentUser.blocked) currentUser.blocked = [];
+                if (selectedProfileBase64) currentUser.photo = selectedProfileBase64;
+                
+                userRef.update({ 
+                    lat: currentUser.lat, 
+                    lon: currentUser.lon,
+                    photo: currentUser.photo || ""
+                });
                 enterApp();
             } else {
                 currentUser = {
@@ -50,6 +88,8 @@ function registerOrLoginUser() {
                     name: name,
                     age: age,
                     gender: gender,
+                    photo: selectedProfileBase64,
+                    blocked: [],
                     lat: pos.coords.latitude,
                     lon: pos.coords.longitude
                 };
@@ -64,7 +104,8 @@ function registerOrLoginUser() {
 function enterApp() {
     document.getElementById('login-screen').style.display = 'none';
     document.getElementById('users-screen').style.display = 'block';
-    document.getElementById('my-id-badge').innerText = "तुमचा ID: @" + currentUser.id;
+    document.getElementById('my-id-badge').innerText = "@" + currentUser.id;
+    document.getElementById('my-top-avatar').src = getAvatar(currentUser);
     loadUsers();
 }
 
@@ -79,8 +120,11 @@ function searchFriend() {
         return;
     }
 
+    const blockedList = currentUser.blocked || [];
     const matchedUsers = allUsersList.filter(u => 
         u.id !== currentUser.id && 
+        !blockedList.includes(u.id) &&
+        !(u.blocked || []).includes(currentUser.id) &&
         (u.id.toLowerCase().includes(query) || u.name.toLowerCase().includes(query))
     );
 
@@ -89,9 +133,12 @@ function searchFriend() {
         matchedUsers.forEach(friend => {
             resDiv.innerHTML += `
                 <div class="user-card" style="background:#f3e8ff; border-radius:8px; margin-bottom:8px;">
-                    <div>
-                        <strong>${friend.name}</strong> <span class="id-tag">@${friend.id}</span><br>
-                        <small>${friend.gender}, वय: ${friend.age}</small>
+                    <div class="user-info">
+                        <img class="small-avatar" src="${getAvatar(friend)}">
+                        <div>
+                            <strong>${friend.name}</strong> <span class="id-tag">@${friend.id}</span><br>
+                            <small>${friend.gender}, वय: ${friend.age}</small>
+                        </div>
                     </div>
                     <button onclick='openChat(${JSON.stringify(friend)})'>बोलवा 💬</button>
                 </div>
@@ -113,7 +160,7 @@ function getDistanceKm(lat1, lon1, lat2, lon2) {
     return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
 }
 
-// ५. सर्व युजर्स लोड करणे आणि ५० किमी आतील मित्र दाखवणे
+// ५. सर्व युजर्स लोड करणे (ब्लॉक केलेले युजर्स वगळून)
 function loadUsers() {
     db.collection("users").onSnapshot((snapshot) => {
         const listDiv = document.getElementById('users-list');
@@ -123,15 +170,27 @@ function loadUsers() {
         snapshot.forEach((doc) => {
             const user = doc.data();
             allUsersList.push(user);
+            if (user.id === currentUser.id) {
+                currentUser = user; // स्वतःचा डेटा अपडेट ठेवणे
+            }
+        });
 
-            if (user.id !== currentUser.id) {
+        const myBlocked = currentUser.blocked || [];
+        updateBlockedListUI();
+
+        allUsersList.forEach((user) => {
+            const theirBlocked = user.blocked || [];
+            if (user.id !== currentUser.id && !myBlocked.includes(user.id) && !theirBlocked.includes(currentUser.id)) {
                 const dist = getDistanceKm(currentUser.lat, currentUser.lon, user.lat, user.lon);
                 if (dist <= 50) {
                     listDiv.innerHTML += `
                         <div class="user-card">
-                            <div>
-                                <strong>${user.name}</strong> <span class="id-tag">@${user.id}</span><br>
-                                <small>${user.gender}, ${user.age} • ${dist.toFixed(1)} किमी दूर</small>
+                            <div class="user-info">
+                                <img class="small-avatar" src="${getAvatar(user)}">
+                                <div>
+                                    <strong>${user.name}</strong> <span class="id-tag">@${user.id}</span><br>
+                                    <small>${user.gender}, ${user.age} • ${dist.toFixed(1)} किमी दूर</small>
+                                </div>
                             </div>
                             <button onclick='openChat(${JSON.stringify(user)})'>बोलवा 💬</button>
                         </div>
@@ -142,81 +201,60 @@ function loadUsers() {
     });
 }
 
-// ६. चॅट उघडणे आणि मेसेज लोड करणे
+// ६. युजरला ब्लॉक आणि अनब्लॉक करणे
+function blockCurrentFriend() {
+    if (!selectedFriend) return;
+    if (confirm(`तुम्हाला खात्री आहे की तुम्हाला ${selectedFriend.name} (@${selectedFriend.id}) ला ब्लॉक करायचे आहे?`)) {
+        const updatedBlocked = [...(currentUser.blocked || []), selectedFriend.id];
+        db.collection("users").doc(currentUser.id).update({
+            blocked: updatedBlocked
+        }).then(() => {
+            alert("युजरला ब्लॉक केले आहे.");
+            backToUsers();
+        });
+    }
+}
+
+function unblockUser(friendId) {
+    const updatedBlocked = (currentUser.blocked || []).filter(id => id !== friendId);
+    db.collection("users").doc(currentUser.id).update({
+        blocked: updatedBlocked
+    });
+}
+
+function toggleBlockedList() {
+    const sec = document.getElementById('blocked-section');
+    sec.style.display = sec.style.display === 'none' ? 'block' : 'none';
+}
+
+function updateBlockedListUI() {
+    const div = document.getElementById('blocked-users-list');
+    const myBlocked = currentUser.blocked || [];
+    if (myBlocked.length === 0) {
+        div.innerHTML = "<small>कोणीही ब्लॉक नाही.</small>";
+        return;
+    }
+    div.innerHTML = "";
+    myBlocked.forEach(bId => {
+        div.innerHTML += `
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+                <span>@${bId}</span>
+                <button style="width:auto; padding:4px 8px; font-size:11px; background:#28a745; margin:0;" onclick="unblockUser('${bId}')">अनब्लॉक करा</button>
+            </div>
+        `;
+    });
+}
+
+// ७. चॅट उघडणे
 function openChat(friend) {
     selectedFriend = friend;
     document.getElementById('users-screen').style.display = 'none';
     document.getElementById('chat-screen').style.display = 'block';
     document.getElementById('chat-with-name').innerText = friend.name;
     document.getElementById('chat-with-id').innerText = "@" + friend.id;
+    document.getElementById('chat-with-avatar').src = getAvatar(friend);
 
     const chatId = [currentUser.id, friend.id].sort().join("_");
     db.collection("chats").doc(chatId).collection("messages").orderBy("time")
       .onSnapshot((snap) => {
           const box = document.getElementById('messages-box');
-          box.innerHTML = "";
-          snap.forEach((doc) => {
-              const m = doc.data();
-              const cls = m.sender === currentUser.id ? "me" : "other";
-              const content = m.image ? `<img src="${m.image}">` : m.text;
-              box.innerHTML += `<div class="msg ${cls}">${content}</div>`;
-          });
-          box.scrollTop = box.scrollHeight;
-      });
-}
-
-// ७. टेक्स्ट मेसेज पाठवणे
-function sendMessage(imgUrl = null) {
-    const input = document.getElementById('msg-input');
-    if (!input.value.trim() && !imgUrl) return;
-
-    const chatId = [currentUser.id, selectedFriend.id].sort().join("_");
-    db.collection("chats").doc(chatId).collection("messages").add({
-        sender: currentUser.id,
-        text: input.value,
-        image: imgUrl,
-        time: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    input.value = "";
-}
-
-// ८. फोटो पाठवणे
-function sendPhoto() {
-    const file = document.getElementById('photo-input').files[0];
-    if (!file) return;
-
-    const ref = storage.ref("photos/" + Date.now() + "_" + file.name);
-    ref.put(file).then(snap => snap.ref.getDownloadURL()).then(url => {
-        sendMessage(url);
-    });
-}
-
-// ९. व्हिडिओ कॉल सुरू करणे (ZEGOCLOUD - तुमचा AppID आणि ServerSecret टाकलेला आहे)
-function startVideoCall() {
-    const roomID = [currentUser.id, selectedFriend.id].sort().join("_");
-    const appID = 1317316505;
-    const serverSecret = "15096307741b7380078abf23333589943c97bbe0c5";
-
-    const kitToken = ZegoUIKitPrebuilt.generateKitTokenForTest(
-        appID, serverSecret, roomID, currentUser.id, currentUser.name
-    );
-
-    const container = document.getElementById('video-call-container');
-    container.style.display = 'block';
-
-    const zp = ZegoUIKitPrebuilt.create(kitToken);
-    zp.joinRoom({
-        container: container,
-        scenario: { mode: ZegoUIKitPrebuilt.OneONoneCall },
-        onLeaveRoom: () => { container.style.display = 'none'; }
-    });
-}
-
-function backToUsers() {
-    document.getElementById('chat-screen').style.display = 'none';
-    document.getElementById('users-screen').style.display = 'block';
-}
-
-function logoutUser() {
-    location.reload();
-}
