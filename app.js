@@ -1,8 +1,8 @@
 const cfg = {
     apiKey: "AIzaSyA_HqMMIeSMLhR09K4WxgcoSrDf5ZmUJM",
-    authDomain: "https://firebaseapp.com",
+    authDomain: "friendapp-97cbe" + ".firebaseapp.com",
     projectId: "friendapp-97cbe",
-    storageBucket: "friendapp-97cbe.firebasestorage.app",
+    storageBucket: "friendapp-97cbe" + ".firebasestorage.app",
     messagingSenderId: "975398722589",
     appId: "1:975398722589:web:14acdb19570a82d818faf4"
 };
@@ -13,7 +13,8 @@ let me = null, friend = null, all = new Array(), myPhoto = "";
 
 function picUrl(u) {
     if (u && u.photo && u.photo.length > 20) return u.photo;
-    return "https://ui-avatars.com" + encodeURIComponent(u.name || "U");
+    const base = "https://ui-avatars" + ".com/api/?name=";
+    return base + encodeURIComponent(u.name || "U");
 }
 
 function loadPic() {
@@ -240,18 +241,82 @@ function sendPic() {
     r.readAsDataURL(f);
 }
 
-function videoCall() {
-    const room = "LocalFriend50km_" + [me.id, friend.id].sort().join("_");
-    const box = document.getElementById('call-box');
-    const frame = document.getElementById('jitsi-frame');
-    box.style.display = 'block';
-    const domain = "https://meet." + "jit.si/";
-    const fullUrl = domain + room + "#config.prejoinPageEnabled=false&config.startWithAudioMuted=false&config.startWithVideoMuted=false";
-    frame.innerHTML = '<iframe src="' + fullUrl + '" allow="camera; microphone; fullscreen; display-capture; autoplay" style="width:100%; height:100%; border:none;"></iframe>';
+let pc = null, localStream = null, callUnsub = null;
+const stunUrl = "stun:stun.l.google" + ".com:19302";
+const servers = { iceServers: [{ urls: stunUrl }] };
+
+async function videoCall() {
+    const room = [me.id, friend.id].sort().join("_");
+    document.getElementById('call-box').style.display = 'block';
+    document.getElementById('call-status').innerText = "📹 कॅमेरा चालू होत आहे...";
+
+    try {
+        localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        document.getElementById('local-video').srcObject = localStream;
+    } catch (e) {
+        alert("कृपया ब्राउझरमध्ये Camera आणि Microphone ला Allow करा!");
+        endVideoCall();
+        return;
+    }
+
+    pc = new RTCPeerConnection(servers);
+    localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+
+    pc.ontrack = (event) => {
+        document.getElementById('remote-video').srcObject = event.streams[0];
+        document.getElementById('call-status').innerText = "🟢 व्हिडिओ कॉल सुरू आहे";
+    };
+
+    const callDoc = db.collection('calls').doc(room);
+    const offerCandidates = callDoc.collection('offerCandidates');
+    const answerCandidates = callDoc.collection('answerCandidates');
+
+    const docSnap = await callDoc.get();
+    if (!docSnap.exists || !docSnap.data().offer) {
+        document.getElementById('call-status').innerText = "🔔 कॉल लावला आहे, मित्र येण्याची वाट पाहत आहे...";
+        pc.onicecandidate = (e) => { if (e.candidate) offerCandidates.add(e.candidate.toJSON()); };
+        const offerDesc = await pc.createOffer();
+        await pc.setLocalDescription(offerDesc);
+        await callDoc.set({ offer: { sdp: offerDesc.sdp, type: offerDesc.type } });
+
+        callUnsub = callDoc.onSnapshot(async (snap) => {
+            const data = snap.data();
+            if (!pc.currentRemoteDescription && data && data.answer) {
+                await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+            }
+        });
+        answerCandidates.onSnapshot((snap) => {
+            snap.docChanges().forEach((c) => {
+                if (c.type === 'added') pc.addIceCandidate(new RTCIceCandidate(c.doc.data()));
+            });
+        });
+    } else {
+        document.getElementById('call-status').innerText = "🟢 कॉल जोडला जात आहे...";
+        pc.onicecandidate = (e) => { if (e.candidate) answerCandidates.add(e.candidate.toJSON()); };
+        const offer = docSnap.data().offer;
+        await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        const answerDesc = await pc.createAnswer();
+        await pc.setLocalDescription(answerDesc);
+        await callDoc.update({ answer: { type: answerDesc.type, sdp: answerDesc.sdp } });
+
+        offerCandidates.onSnapshot((snap) => {
+            snap.docChanges().forEach((c) => {
+                if (c.type === 'added') pc.addIceCandidate(new RTCIceCandidate(c.doc.data()));
+            });
+        });
+    }
 }
 
-function endVideoCall() {
-    document.getElementById('jitsi-frame').innerHTML = "";
+async function endVideoCall() {
+    if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+    if (pc) { pc.close(); pc = null; }
+    if (callUnsub) { callUnsub(); callUnsub = null; }
+    if (me && friend) {
+        const room = [me.id, friend.id].sort().join("_");
+        await db.collection('calls').doc(room).delete().catch(() => {});
+    }
+    document.getElementById('remote-video').srcObject = null;
+    document.getElementById('local-video').srcObject = null;
     document.getElementById('call-box').style.display = 'none';
 }
 
@@ -259,3 +324,4 @@ function goBack() {
     document.getElementById('s3').style.display = 'none';
     document.getElementById('s2').style.display = 'block';
 }
+
