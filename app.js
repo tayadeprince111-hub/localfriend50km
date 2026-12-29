@@ -15,40 +15,94 @@ const storage = firebase.storage();
 
 let currentUser = null;
 let selectedFriend = null;
+let allUsersList = [];
 
-// २. युजर रजिस्ट्रेशन आणि लोकेशन घेणे
-function registerUser() {
-    const name = document.getElementById('username').value;
+// २. युनिक आयडीने रजिस्ट्रेशन किंवा लॉगिन करणे
+function registerOrLoginUser() {
+    let rawId = document.getElementById('userid-input').value.trim().toLowerCase();
+    rawId = rawId.replace(/\s+/g, '_');
+    const name = document.getElementById('username').value.trim();
     const age = document.getElementById('userage').value;
     const gender = document.getElementById('usergender').value;
 
+    if (!rawId || rawId.length < 3) {
+        alert("कृपया किमान ३ अक्षरी युनिक ID टाका (उदा. rahul_01)");
+        return;
+    }
     if (!name || age < 18) {
-        alert("कृपया योग्य नाव आणि १८+ वय टाका!");
+        alert("कृपया तुमचे नाव आणि १८+ वय टाका!");
         return;
     }
 
     navigator.geolocation.getCurrentPosition((pos) => {
-        const userId = "user_" + Date.now();
-        currentUser = {
-            id: userId,
-            name: name,
-            age: age,
-            gender: gender,
-            lat: pos.coords.latitude,
-            lon: pos.coords.longitude
-        };
-
-        db.collection("users").doc(userId).set(currentUser).then(() => {
-            document.getElementById('login-screen').style.display = 'none';
-            document.getElementById('users-screen').style.display = 'block';
-            loadNearbyUsers();
+        const userRef = db.collection("users").doc(rawId);
+        
+        userRef.get().then((doc) => {
+            if (doc.exists) {
+                currentUser = doc.data();
+                currentUser.lat = pos.coords.latitude;
+                currentUser.lon = pos.coords.longitude;
+                userRef.update({ lat: currentUser.lat, lon: currentUser.lon });
+                enterApp();
+            } else {
+                currentUser = {
+                    id: rawId,
+                    name: name,
+                    age: age,
+                    gender: gender,
+                    lat: pos.coords.latitude,
+                    lon: pos.coords.longitude
+                };
+                userRef.set(currentUser).then(() => enterApp());
+            }
         });
     }, () => {
-        alert("अ‍ॅप वापरण्यासाठी Chrome मध्ये Location परवानगी (Allow) द्या!");
+        alert("अ‍ॅप वापरण्यासाठी ब्राउझरमध्ये Location परवानगी (Allow) द्या!");
     });
 }
 
-// ३. ५० किमी अंतर मोजण्याचे सूत्र
+function enterApp() {
+    document.getElementById('login-screen').style.display = 'none';
+    document.getElementById('users-screen').style.display = 'block';
+    document.getElementById('my-id-badge').innerText = "तुमचा ID: @" + currentUser.id;
+    loadUsers();
+}
+
+// ३. ID आणि नाव दोन्हीवरून मित्र शोधणे
+function searchFriend() {
+    let query = document.getElementById('search-id-input').value.trim().toLowerCase();
+    query = query.replace(/^@/, '');
+    const resDiv = document.getElementById('search-result');
+
+    if (!query) {
+        resDiv.innerHTML = "";
+        return;
+    }
+
+    const matchedUsers = allUsersList.filter(u => 
+        u.id !== currentUser.id && 
+        (u.id.toLowerCase().includes(query) || u.name.toLowerCase().includes(query))
+    );
+
+    if (matchedUsers.length > 0) {
+        resDiv.innerHTML = "";
+        matchedUsers.forEach(friend => {
+            resDiv.innerHTML += `
+                <div class="user-card" style="background:#f3e8ff; border-radius:8px; margin-bottom:8px;">
+                    <div>
+                        <strong>${friend.name}</strong> <span class="id-tag">@${friend.id}</span><br>
+                        <small>${friend.gender}, वय: ${friend.age}</small>
+                    </div>
+                    <button onclick='openChat(${JSON.stringify(friend)})'>बोलवा 💬</button>
+                </div>
+            `;
+        });
+    } else {
+        resDiv.innerHTML = "<p style='color:red; font-size:14px;'>या ID किंवा नावाचा मित्र सापडला नाही.</p>";
+    }
+}
+
+// ४. ५० किमी अंतर मोजण्याचे सूत्र
 function getDistanceKm(lat1, lon1, lat2, lon2) {
     const R = 6371;
     const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -59,22 +113,25 @@ function getDistanceKm(lat1, lon1, lat2, lon2) {
     return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
 }
 
-// ४. ५० किमी आतील मित्र शोधणे
-function loadNearbyUsers() {
+// ५. सर्व युजर्स लोड करणे आणि ५० किमी आतील मित्र दाखवणे
+function loadUsers() {
     db.collection("users").onSnapshot((snapshot) => {
         const listDiv = document.getElementById('users-list');
         listDiv.innerHTML = "";
+        allUsersList = [];
 
         snapshot.forEach((doc) => {
             const user = doc.data();
+            allUsersList.push(user);
+
             if (user.id !== currentUser.id) {
                 const dist = getDistanceKm(currentUser.lat, currentUser.lon, user.lat, user.lon);
                 if (dist <= 50) {
                     listDiv.innerHTML += `
                         <div class="user-card">
                             <div>
-                                <strong>${user.name}</strong> (${user.gender}, ${user.age})<br>
-                                <small>अंतर: ${dist.toFixed(1)} किमी दूर</small>
+                                <strong>${user.name}</strong> <span class="id-tag">@${user.id}</span><br>
+                                <small>${user.gender}, ${user.age} • ${dist.toFixed(1)} किमी दूर</small>
                             </div>
                             <button onclick='openChat(${JSON.stringify(user)})'>बोलवा 💬</button>
                         </div>
@@ -85,12 +142,13 @@ function loadNearbyUsers() {
     });
 }
 
-// ५. चॅट उघडणे आणि मेसेज लोड करणे
+// ६. चॅट उघडणे आणि मेसेज लोड करणे
 function openChat(friend) {
     selectedFriend = friend;
     document.getElementById('users-screen').style.display = 'none';
     document.getElementById('chat-screen').style.display = 'block';
     document.getElementById('chat-with-name').innerText = friend.name;
+    document.getElementById('chat-with-id').innerText = "@" + friend.id;
 
     const chatId = [currentUser.id, friend.id].sort().join("_");
     db.collection("chats").doc(chatId).collection("messages").orderBy("time")
@@ -107,7 +165,7 @@ function openChat(friend) {
       });
 }
 
-// ६. टेक्स्ट मेसेज पाठवणे
+// ७. टेक्स्ट मेसेज पाठवणे
 function sendMessage(imgUrl = null) {
     const input = document.getElementById('msg-input');
     if (!input.value.trim() && !imgUrl) return;
@@ -122,7 +180,7 @@ function sendMessage(imgUrl = null) {
     input.value = "";
 }
 
-// ७. फोटो पाठवणे
+// ८. फोटो पाठवणे
 function sendPhoto() {
     const file = document.getElementById('photo-input').files[0];
     if (!file) return;
@@ -133,10 +191,10 @@ function sendPhoto() {
     });
 }
 
-// ८. व्हिडिओ कॉल सुरू करणे (ZEGOCLOUD)
+// ९. व्हिडिओ कॉल सुरू करणे (ZEGOCLOUD - तुमचा AppID आणि ServerSecret टाकलेला आहे)
 function startVideoCall() {
     const roomID = [currentUser.id, selectedFriend.id].sort().join("_");
-    const appID = 1909630774; // <-- येथे तुमचा ZEGOCLOUD AppID नंबर टाका
+    const appID = 1317316505;
     const serverSecret = "15096307741b7380078abf23333589943c97bbe0c5";
 
     const kitToken = ZegoUIKitPrebuilt.generateKitTokenForTest(
@@ -157,4 +215,8 @@ function startVideoCall() {
 function backToUsers() {
     document.getElementById('chat-screen').style.display = 'none';
     document.getElementById('users-screen').style.display = 'block';
+}
+
+function logoutUser() {
+    location.reload();
 }
