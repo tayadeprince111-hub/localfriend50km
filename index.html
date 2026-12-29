@@ -61,10 +61,13 @@
 <div id="call-box">
     <div style="background:#111; color:white; padding:12px 15px; display:flex; justify-content:space-between; align-items:center; height:60px; box-sizing:border-box;">
         <button onclick="endVideoCall()" style="width:auto; margin:0; background:#444; padding:8px 14px;">⬅ Back to Chat</button>
-        <span style="font-weight:bold; font-size:15px;">📹 व्हिडिओ कॉल सुरू आहे</span>
+        <span id="call-status" style="font-weight:bold; font-size:14px;">📹 कॉल जोडत आहे...</span>
         <button onclick="endVideoCall()" style="width:auto; margin:0; background:#dc3545; padding:8px 14px;">❌ Call Cancel</button>
     </div>
-    <div id="jitsi-frame" style="width:100%; height:calc(100vh - 60px); background:#000;"></div>
+    <div style="position:relative; width:100%; height:calc(100vh - 60px); background:#000; display:flex; justify-content:center; align-items:center;">
+        <video id="remote-video" autoplay playsinline style="width:100%; height:100%; object-fit:cover;"></video>
+        <video id="local-video" autoplay muted playsinline style="position:absolute; bottom:20px; right:20px; width:130px; height:170px; object-fit:cover; border-radius:12px; border:2px solid white; background:#222;"></video>
+    </div>
 </div>
 
 
