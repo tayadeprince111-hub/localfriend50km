@@ -4,31 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>५० किमी फ्रेंडशिप अ‍ॅप</title>
+    <link rel="stylesheet" href="style.css">
     <script>
         var f1 = "https://www.gstatic" + ".com/firebasejs/10.7.1/firebase-app-compat.js";
         var f2 = "https://www.gstatic" + ".com/firebasejs/10.7.1/firebase-firestore-compat.js";
-        var z1 = "https://unpkg" + ".com/@zegocloud/zego-uikit-prebuilt/zego-uikit-prebuilt.js";
         document.write('<script src="' + f1 + '"><\/script>');
         document.write('<script src="' + f2 + '"><\/script>');
-        document.write('<script src="' + z1 + '"><\/script>');
     </script>
-    <style>
-        body { font-family: Arial, sans-serif; background: #f0f2f5; margin: 0; padding: 15px; display: flex; justify-content: center; }
-        .box { background: white; width: 100%; max-width: 440px; padding: 20px; border-radius: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
-        input, select, button { width: 100%; padding: 11px; margin: 6px 0; border-radius: 8px; border: 1px solid #ccc; box-sizing: border-box; font-size: 15px; }
-        button { background: #007bff; color: white; border: none; font-weight: bold; cursor: pointer; }
-        .row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-        .avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #ddd; }
-        .big-avatar { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; border: 2px solid #007bff; display: block; margin: 0 auto 8px; }
-        .card { display: flex; justify-content: space-between; align-items: center; padding: 10px; border-bottom: 1px solid #eee; }
-        .card button { width: auto; padding: 7px 12px; margin: 0; }
-        #msgs { height: 330px; overflow-y: auto; background: #f8f9fa; padding: 10px; border-radius: 8px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
-        .m { padding: 8px 12px; border-radius: 10px; max-width: 75%; word-wrap: break-word; }
-        .me { background: #dcf8c6; align-self: flex-end; }
-        .other { background: #fff; border: 1px solid #ddd; align-self: flex-start; }
-        .m img { max-width: 180px; border-radius: 8px; }
-        #call-box { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: black; z-index: 999; display: none; }
-    </style>
 </head>
 <body>
 
@@ -52,9 +34,7 @@
         </div>
     </div>
     <div id="blk-box" style="display:none; background:#fff3cd; padding:8px; border-radius:8px; margin-bottom:8px;"></div>
-    <div class="row">
-        <input type="text" id="q" placeholder="ID किंवा नावाने मित्र शोधा..." onkeyup="findUser()">
-    </div>
+    <input type="text" id="q" placeholder="ID किंवा नावाने मित्र शोधा..." onkeyup="findUser()">
     <div id="q-res"></div>
     <h4>📍 ५० किमी आतील मित्र</h4>
     <div id="list">शोधत आहे...</div>
@@ -81,134 +61,10 @@
 <div id="call-box"></div>
 
 <script>
-const cfg = {
-    apiKey: "AIzaSyA_HqMMIeSMLhR09K4WxgcoSrDf5ZmUJM",
-    authDomain: "https://firebaseapp.com",
-    projectId: "friendapp-97cbe",
-    storageBucket: "friendapp-97cbe.firebasestorage.app",
-    messagingSenderId: "975398722589",
-    appId: "1:975398722589:web:14acdb19570a82d818faf4"
-};
-firebase.initializeApp(cfg);
-const db = firebase.firestore();
+    var z1 = "https://unpkg" + ".com/@zegocloud/zego-uikit-prebuilt/zego-uikit-prebuilt.js";
+    document.write('<script src="' + z1 + '"><\/script>');
+</script>
+<script src="app.js"></script>
+</body>
+</html>
 
-let me = null;
-let friend = null;
-let all = new Array();
-let myPhoto = "";
-
-function picUrl(u) {
-    if (u && u.photo && u.photo.length > 20) return u.photo;
-    return "https://ui-avatars.com" + encodeURIComponent(u.name || "U");
-}
-
-function loadPic() {
-    const f = document.getElementById('p-file').files[0];
-    if (!f) return;
-    const r = new FileReader();
-    r.onload = function(e) {
-        const img = new Image();
-        img.onload = function() {
-            const c = document.createElement('canvas');
-            c.width = 100; c.height = 100;
-            c.getContext('2d').drawImage(img, 0, 0, 100, 100);
-            myPhoto = c.toDataURL('image/jpeg', 0.6);
-            document.getElementById('p-img').src = myPhoto;
-        };
-        img.src = e.target.result;
-    };
-    r.readAsDataURL(f);
-}
-
-function startApp() {
-    const id = document.getElementById('uid').value.trim().toLowerCase().replace(/\s+/g, '_');
-    const name = document.getElementById('uname').value.trim();
-    const age = document.getElementById('uage').value;
-    const gender = document.getElementById('ugender').value;
-    const btn = document.getElementById('go-btn');
-
-    if (id.length < 3 || !name || age < 18) {
-        alert("कृपया योग्य ID, नाव आणि १८+ वय टाका!");
-        return;
-    }
-    btn.innerText = "थांबा, लोकेशन घेत आहे...";
-    btn.disabled = true;
-
-    navigator.geolocation.getCurrentPosition(function(pos) {
-        const ref = db.collection("users").doc(id);
-        ref.get().then(function(doc) {
-            if (doc.exists) {
-                me = doc.data();
-                me.lat = pos.coords.latitude;
-                me.lon = pos.coords.longitude;
-                if (!me.blocked) me.blocked = new Array();
-                if (myPhoto) me.photo = myPhoto;
-                ref.update({ lat: me.lat, lon: me.lon, photo: me.photo || "" }).then(showHome);
-            } else {
-                me = { id: id, name: name, age: age, gender: gender, photo: myPhoto, blocked: new Array(), lat: pos.coords.latitude, lon: pos.coords.longitude };
-                ref.set(me).then(showHome);
-            }
-        });
-    }, function() {
-        alert("कृपया ब्राउझरमध्ये Location Allow करा!");
-        btn.innerText = "सुरू करा (लोकेशन Allow करा)";
-        btn.disabled = false;
-    });
-}
-
-function showHome() {
-    document.getElementById('s1').style.display = 'none';
-    document.getElementById('s2').style.display = 'block';
-    document.getElementById('my-tag').innerText = "@" + me.id;
-    document.getElementById('my-pic').src = picUrl(me);
-    watchUsers();
-}
-
-function distKm(lat1, lon1, lat2, lon2) {
-    const R = 6371, p = Math.PI / 180;
-    const a = 0.5 - Math.cos((lat2 - lat1) * p)/2 + Math.cos(lat1 * p) * Math.cos(lat2 * p) * (1 - Math.cos((lon2 - lon1) * p))/2;
-    return 2 * R * Math.asin(Math.sqrt(a));
-}
-
-function watchUsers() {
-    db.collection("users").onSnapshot(function(snap) {
-        all = new Array();
-        snap.forEach(function(d) {
-            const u = d.data();
-            all.push(u);
-            if (u.id === me.id) me = u;
-        });
-        renderList();
-        renderBlocked();
-    });
-}
-
-function renderList() {
-    const div = document.getElementById('list');
-    div.innerHTML = "";
-    const myB = me.blocked || new Array();
-    let n = 0;
-    all.forEach(function(u) {
-        const uB = u.blocked || new Array();
-        if (u.id !== me.id && !myB.includes(u.id) && !uB.includes(me.id)) {
-            const km = distKm(me.lat, me.lon, u.lat, u.lon);
-            if (km <= 50) {
-                n++;
-                const el = document.createElement('div');
-                el.className = 'card';
-                el.innerHTML = '<div class="row"><img class="avatar" src="' + picUrl(u) + '"><div><b>' + u.name + '</b> <small style="color:#6f42c1;">@' + u.id + '</small><br><small>' + u.gender + ', ' + u.age + ' • ' + km.toFixed(1) + ' किमी</small></div></div><button>चॅट</button>';
-                el.querySelector('button').onclick = function() { openChat(u); };
-                div.appendChild(el);
-            }
-        }
-    });
-    if (n === 0) div.innerHTML = "<small>सध्या ५० किमी मध्ये कोणी नाही. वरून ID/नावाने शोधा.</small>";
-}
-
-function findUser() {
-    const q = document.getElementById('q').value.trim().toLowerCase().replace(/^@/, '');
-    const res = document.getElementById('q-res');
-    res.innerHTML = "";
-    if (!q) return;
-    const myB = me.blocked || new Array();
-    all.forEach(function(u) {
