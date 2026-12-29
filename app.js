@@ -9,10 +9,7 @@ const cfg = {
 firebase.initializeApp(cfg);
 const db = firebase.firestore();
 
-let me = null;
-let friend = null;
-let all = new Array();
-let myPhoto = "";
+let me = null, friend = null, all = new Array(), myPhoto = "";
 
 function picUrl(u) {
     if (u && u.photo && u.photo.length > 20) return u.photo;
@@ -80,7 +77,6 @@ function showHome() {
     document.getElementById('my-pic').src = picUrl(me);
     watchUsers();
 }
-
 function distKm(lat1, lon1, lat2, lon2) {
     const R = 6371, p = Math.PI / 180;
     const a = 0.5 - Math.cos((lat2 - lat1) * p)/2 + Math.cos(lat1 * p) * Math.cos(lat2 * p) * (1 - Math.cos((lon2 - lon1) * p))/2;
@@ -91,33 +87,22 @@ function makeUserCard(u, extraText, bgColor) {
     const card = document.createElement('div');
     card.className = 'card';
     if (bgColor) card.style.background = bgColor;
-
     const left = document.createElement('div');
     left.className = 'row';
-
     const img = document.createElement('img');
     img.className = 'avatar';
     img.src = picUrl(u);
-
     const info = document.createElement('div');
     const title = document.createElement('b');
     title.textContent = u.name + " (@" + u.id + ")";
-    const br = document.createElement('br');
     const sub = document.createElement('small');
     sub.textContent = extraText;
-
-    info.appendChild(title);
-    info.appendChild(br);
-    info.appendChild(sub);
-    left.appendChild(img);
-    left.appendChild(info);
-
+    info.appendChild(title); info.appendChild(document.createElement('br')); info.appendChild(sub);
+    left.appendChild(img); left.appendChild(info);
     const btn = document.createElement('button');
     btn.textContent = "चॅट";
     btn.onclick = function() { openChat(u); };
-
-    card.appendChild(left);
-    card.appendChild(btn);
+    card.appendChild(left); card.appendChild(btn);
     return card;
 }
 
@@ -189,10 +174,7 @@ function renderBlocked() {
     const box = document.getElementById('blk-box');
     box.innerHTML = "";
     const b = me.blocked || new Array();
-    if (b.length === 0) {
-        box.textContent = "कोणीही ब्लॉक नाही";
-        return;
-    }
+    if (b.length === 0) { box.textContent = "कोणीही ब्लॉक नाही"; return; }
     b.forEach(function(id) {
         const row = document.createElement('div');
         row.className = 'row';
@@ -202,8 +184,7 @@ function renderBlocked() {
         btn.textContent = "अनब्लॉक";
         btn.style.cssText = "width:auto; padding:4px 8px; font-size:11px; background:#28a745;";
         btn.onclick = function() { unblock(id); };
-        row.appendChild(span);
-        row.appendChild(btn);
+        row.appendChild(span); row.appendChild(btn);
         box.appendChild(row);
     });
 }
@@ -215,7 +196,6 @@ function openChat(u) {
     document.getElementById('f-name').innerText = u.name;
     document.getElementById('f-id').innerText = "@" + u.id;
     document.getElementById('f-pic').src = picUrl(u);
-
     const cid = [me.id, u.id].sort().join("_");
     db.collection("chats").doc(cid).collection("messages").orderBy("t").onSnapshot(function(snap) {
         const box = document.getElementById('msgs');
@@ -224,13 +204,8 @@ function openChat(u) {
             const m = d.data();
             const div = document.createElement('div');
             div.className = "m " + (m.s === me.id ? "me" : "other");
-            if (m.img) {
-                const im = document.createElement('img');
-                im.src = m.img;
-                div.appendChild(im);
-            } else {
-                div.textContent = m.txt;
-            }
+            if (m.img) { const im = document.createElement('img'); im.src = m.img; div.appendChild(im); }
+            else { div.textContent = m.txt; }
             box.appendChild(div);
         });
         box.scrollTop = box.scrollHeight;
@@ -282,3 +257,5 @@ function endVideoCall() {
 
 function goBack() {
     document.getElementById('s3').style.display = 'none';
+    document.getElementById('s2').style.display = 'block';
+}
