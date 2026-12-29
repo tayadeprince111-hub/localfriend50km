@@ -270,10 +270,8 @@ function videoCall() {
     const box = document.getElementById('call-box');
     const frame = document.getElementById('jitsi-frame');
     box.style.display = 'block';
-    
     const domain = "https://meet." + "jit.si/";
     const fullUrl = domain + room + "#config.prejoinPageEnabled=false&config.startWithAudioMuted=false&config.startWithVideoMuted=false";
-    
     frame.innerHTML = '<iframe src="' + fullUrl + '" allow="camera; microphone; fullscreen; display-capture; autoplay" style="width:100%; height:100%; border:none;"></iframe>';
 }
 
@@ -284,4 +282,3 @@ function endVideoCall() {
 
 function goBack() {
     document.getElementById('s3').style.display = 'none';
-
