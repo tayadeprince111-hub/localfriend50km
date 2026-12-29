@@ -1,40 +1,15 @@
 body { font-family: Arial, sans-serif; background: #f0f2f5; margin: 0; padding: 15px; display: flex; justify-content: center; }
-.container { background: white; width: 100%; max-width: 450px; padding: 20px; border-radius: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
-input, select, button { width: 100%; padding: 12px; margin: 7px 0; border-radius: 8px; border: 1px solid #ccc; box-sizing: border-box; font-size: 15px; }
+.box { background: white; width: 100%; max-width: 440px; padding: 20px; border-radius: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+input, select, button { width: 100%; padding: 11px; margin: 6px 0; border-radius: 8px; border: 1px solid #ccc; box-sizing: border-box; font-size: 15px; }
 button { background: #007bff; color: white; border: none; font-weight: bold; cursor: pointer; }
-button:hover { background: #0056b3; }
-.hint { font-size: 12px; color: #666; text-align: center; }
-
-/* प्रोफाइल फोटो स्टाईल */
-.avatar-upload { display: flex; flex-direction: column; align-items: center; margin-bottom: 10px; }
-#preview-avatar { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; border: 2px solid #007bff; margin-bottom: 6px; }
-.upload-label { background: #e9ecef; color: #333; padding: 6px 12px; border-radius: 20px; font-size: 13px; cursor: pointer; font-weight: bold; }
-.small-avatar { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 1px solid #ccc; }
-
-.top-bar { display: flex; justify-content: space-between; align-items: center; background: #eef5ff; padding: 8px 10px; border-radius: 8px; margin-bottom: 12px; }
-#my-id-badge { font-weight: bold; color: #0056b3; font-size: 14px; }
-.logout-btn { width: auto; padding: 5px 8px; background: #dc3545; font-size: 11px; margin: 0; }
-.blocked-list-btn { width: auto; padding: 5px 8px; background: #6c757d; font-size: 11px; margin: 0; }
-
-.search-box { display: flex; gap: 6px; margin-bottom: 10px; }
-.search-box input { margin: 0; }
-.search-box button { width: auto; margin: 0; background: #6f42c1; white-space: nowrap; }
-
-.user-card { display: flex; justify-content: space-between; align-items: center; padding: 10px; border-bottom: 1px solid #eee; }
-.user-info { display: flex; align-items: center; gap: 10px; }
-.user-card button { width: auto; padding: 8px 12px; margin: 0; }
-.id-tag { color: #6f42c1; font-size: 13px; font-weight: bold; }
-
-.chat-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #ddd; padding-bottom: 10px; }
-.chat-header button { width: auto; padding: 8px 10px; margin: 0; }
-.video-btn { background: #28a745; }
-.block-btn { background: #dc3545; }
-
-#messages-box { height: 340px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: #fafafa; margin: 10px 0; border-radius: 8px; }
-.msg { padding: 8px 12px; border-radius: 10px; max-width: 75%; word-wrap: break-word; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #ddd; }
+.big-avatar { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; border: 2px solid #007bff; display: block; margin: 0 auto 8px; }
+.card { display: flex; justify-content: space-between; align-items: center; padding: 10px; border-bottom: 1px solid #eee; }
+.card button { width: auto; padding: 7px 12px; margin: 0; }
+#msgs { height: 330px; overflow-y: auto; background: #f8f9fa; padding: 10px; border-radius: 8px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+.m { padding: 8px 12px; border-radius: 10px; max-width: 75%; word-wrap: break-word; }
 .me { background: #dcf8c6; align-self: flex-end; }
-.other { background: #e9e9eb; align-self: flex-start; }
-.msg img { max-width: 180px; border-radius: 8px; }
-.chat-input { display: flex; gap: 5px; }
-.chat-input button { width: auto; margin: 0; }
-#video-call-container { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: black; z-index: 1000; }
+.other { background: #fff; border: 1px solid #ddd; align-self: flex-start; }
+.m img { max-width: 180px; border-radius: 8px; }
+#call-box { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: black; z-index: 999; display: none; }
