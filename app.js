@@ -266,16 +266,22 @@ function sendPic() {
 }
 
 function videoCall() {
-    const room = [me.id, friend.id].sort().join("_");
-    const token = ZegoUIKitPrebuilt.generateKitTokenForTest(1317316505, "15096307741b7380078abf23333589943c97bbe0c5", room, me.id, me.name);
+    const room = "LocalFriend50km_" + [me.id, friend.id].sort().join("_");
     const box = document.getElementById('call-box');
+    const frame = document.getElementById('jitsi-frame');
     box.style.display = 'block';
-    const zp = ZegoUIKitPrebuilt.create(token);
-    zp.joinRoom({ container: box, scenario: { mode: ZegoUIKitPrebuilt.OneONoneCall }, onLeaveRoom: function() { box.style.display = 'none'; } });
+    
+    const domain = "https://meet." + "jit.si/";
+    const fullUrl = domain + room + "#config.prejoinPageEnabled=false&config.startWithAudioMuted=false&config.startWithVideoMuted=false";
+    
+    frame.innerHTML = '<iframe src="' + fullUrl + '" allow="camera; microphone; fullscreen; display-capture; autoplay" style="width:100%; height:100%; border:none;"></iframe>';
+}
+
+function endVideoCall() {
+    document.getElementById('jitsi-frame').innerHTML = "";
+    document.getElementById('call-box').style.display = 'none';
 }
 
 function goBack() {
     document.getElementById('s3').style.display = 'none';
-    document.getElementById('s2').style.display = 'block';
-}
 
