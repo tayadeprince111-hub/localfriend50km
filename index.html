@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>५० किमी फ्रेंडशिप अ‍ॅप</title>
+    <title>५० किमी फ्रेंडशिप अ‍ॅप - मित्र शोधा</title>
+    <meta name="description" content="तुमच्या ५० किलोमीटरच्या परिसरातील मित्र बनवा, युजर आयडी किंवा नावाने शोधा, चॅट करा आणि मोफत व्हिडिओ कॉल करा.">
     <link rel="stylesheet" href="style.css">
     <script>
         var f1 = "https://www.gstatic" + ".com/firebasejs/10.7.1/firebase-app-compat.js";
@@ -16,21 +17,35 @@
 </head>
 <body>
 
-    <!-- १. प्रोफाइल तयार करण्याची स्क्रीन -->
+    <!-- १. लॉगिन आणि युनिक आयडी स्क्रीन -->
     <div id="login-screen" class="container">
-        <h2>प्रोफाइल तयार करा</h2>
-        <input type="text" id="username" placeholder="तुमचे नाव टाका" required>
+        <h2>प्रोफाइल तयार करा / लॉगिन करा</h2>
+        <input type="text" id="userid-input" placeholder="तुमचा युनिक ID टाका (उदा. rahul_01)" required>
+        <input type="text" id="username" placeholder="तुमचे पूर्ण नाव" required>
         <input type="number" id="userage" placeholder="तुमचे वय (१८+)" required>
         <select id="usergender">
             <option value="मुलगा">मुलगा</option>
             <option value="मुलगी">मुलगी</option>
         </select>
-        <button onclick="registerUser()">सुरू करा (लोकेशन परवानगी द्या)</button>
+        <button onclick="registerOrLoginUser()">सुरू करा (लोकेशन परवानगी द्या)</button>
+        <p class="hint">टीप: तुम्ही आधीच ID बनवला असेल, तर तोच ID टाकून जुने चॅट्स परत उघडू शकता.</p>
     </div>
 
-    <!-- २. ५० किमी आतील मित्रांची यादी -->
+    <!-- २. मित्र शोधा (ID किंवा नावाने आणि ५० किमी आतील) -->
     <div id="users-screen" class="container" style="display:none;">
-        <h2>५० किमी आतील मित्र</h2>
+        <div class="top-bar">
+            <span id="my-id-badge">@id</span>
+            <button class="logout-btn" onclick="logoutUser()">बाहेर पडा</button>
+        </div>
+
+        <!-- ID किंवा नावाने मित्र शोधण्याचा बॉक्स -->
+        <div class="search-box">
+            <input type="text" id="search-id-input" placeholder="मित्राचा ID किंवा नाव टाका..." onkeyup="searchFriend()">
+            <button onclick="searchFriend()">🔍 शोधा</button>
+        </div>
+        <div id="search-result"></div>
+
+        <h3>📍 ५० किमी आतील मित्र</h3>
         <div id="users-list">लोकेशन शोधत आहे...</div>
     </div>
 
@@ -38,8 +53,11 @@
     <div id="chat-screen" class="container" style="display:none;">
         <div class="chat-header">
             <button onclick="backToUsers()">⬅ मागे</button>
-            <h3 id="chat-with-name">नाव</h3>
-            <button class="video-btn" onclick="startVideoCall()">📹 व्हिडिओ कॉल</button>
+            <div>
+                <h3 id="chat-with-name" style="margin:0;">नाव</h3>
+                <small id="chat-with-id" style="color:gray;">@id</small>
+            </div>
+            <button class="video-btn" onclick="startVideoCall()">📹 कॉल</button>
         </div>
         <div id="messages-box"></div>
         <div class="chat-input">
@@ -60,3 +78,4 @@
     <script src="app.js"></script>
 </body>
 </html>
+
