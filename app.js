@@ -9,7 +9,7 @@ const cfg = {
 firebase.initializeApp(cfg);
 const db = firebase.firestore();
 
-let me = null, friend = null, all = new Array(), myPhoto = "";
+let me = null, friend = null, viewedUser = null, all = new Array(), myPhoto = "";
 
 function picUrl(u) {
     if (u && u.photo && u.photo.length > 20) return u.photo;
@@ -76,7 +76,7 @@ function startApp() {
                     showHome();
                 });
             } else {
-                me = { id: id, name: name, age: age, gender: gender, photo: myPhoto, blocked: new Array(), lat: pos.coords.latitude, lon: pos.coords.longitude };
+                me = { id: id, name: name, age: age, gender: gender, photo: myPhoto, isPrivate: false, followers: new Array(), requests: new Array(), blocked: new Array(), lat: pos.coords.latitude, lon: pos.coords.longitude };
                 ref.set(me).then(function() {
                     localStorage.setItem("lf_uid", me.id);
                     showHome();
@@ -98,7 +98,31 @@ function showHome() {
     document.getElementById('prof-name').innerText = me.name;
     document.getElementById('prof-id').innerText = "@" + me.id;
     document.getElementById('prof-details').innerText = me.gender + " • वय: " + me.age;
+    updatePrivacyUI();
     watchUsers();
+}
+
+function toggleSettingsPanel() {
+    const p = document.getElementById('settings-panel');
+    p.style.display = p.style.display === 'none' ? 'block' : 'none';
+}
+
+function togglePrivacy() {
+    const isPriv = document.getElementById('private-toggle').checked;
+    me.isPrivate = isPriv;
+    db.collection("users").doc(me.id).update({ isPrivate: isPriv }).then(updatePrivacyUI);
+}
+
+function updatePrivacyUI() {
+    const isPriv = me.isPrivate === true;
+    const chk = document.getElementById('private-toggle');
+    const badge = document.getElementById('privacy-badge');
+    if (chk) chk.checked = isPriv;
+    if (badge) {
+        badge.innerText = isPriv ? "🔒 Private Account" : "🌍 Public Account";
+        badge.style.background = isPriv ? "#7f1d1d" : "#1e3a8a";
+        badge.style.color = isPriv ? "#fca5a5" : "#93c5fd";
+    }
 }
 
 function switchTab(tabName) {
@@ -128,22 +152,26 @@ function makeUserCard(u, extraText) {
     const img = document.createElement('img');
     img.className = 'avatar';
     img.src = picUrl(u);
+    const isFriend = (u.followers || new Array()).includes(me.id);
+    if (u.isPrivate && !isFriend) img.style.filter = "blur(3px)";
+
     const info = document.createElement('div');
     const title = document.createElement('b');
     title.style.color = "#fff";
-    title.textContent = u.name;
+    title.textContent = u.name + (u.isPrivate ? " 🔒" : "");
     const idSpan = document.createElement('small');
     idSpan.style.color = "#38bdf8";
     idSpan.textContent = " @" + u.id;
     const sub = document.createElement('small');
     sub.style.color = "#94a3b8";
-    sub.textContent = extraText;
+    sub.textContent = (u.isPrivate && !isFriend) ? "Private Account • प्रोफाइल पहा" : extraText;
     info.appendChild(title); info.appendChild(idSpan); info.appendChild(document.createElement('br')); info.appendChild(sub);
     left.appendChild(img); left.appendChild(info);
+
     const btn = document.createElement('button');
     btn.className = 'chat-open-btn';
-    btn.textContent = "बोलवा 💬";
-    btn.onclick = function() { openChat(u); };
+    btn.textContent = "प्रोफाइल पहा";
+    btn.onclick = function() { viewUserProfile(u); };
     card.appendChild(left); card.appendChild(btn);
     return card;
 }
@@ -156,8 +184,14 @@ function watchUsers() {
             all.push(u);
             if (u.id === me.id) me = u;
         });
+        updatePrivacyUI();
         renderList();
         renderBlocked();
+        renderRequests();
+        if (viewedUser && document.getElementById('s-view-profile').style.display === 'block') {
+            const updatedV = all.find(function(x) { return x.id === viewedUser.id; });
+            if (updatedV) viewUserProfile(updatedV);
+        }
     });
 }
 
@@ -195,6 +229,116 @@ function findUser() {
     });
 }
 
+function viewUserProfile(u) {
+    viewedUser = u;
+    document.getElementById('s2').style.display = 'none';
+    document.getElementById('s-view-profile').style.display = 'block';
+    document.getElementById('vp-header-id').innerText = "@" + u.id;
+    document.getElementById('vp-name').innerText = u.name;
+    document.getElementById('vp-id').innerText = "@" + u.id;
+    const picEl = document.getElementById('vp-pic');
+    picEl.src = picUrl(u);
+
+    const followers = u.followers || new Array();
+    const requests = u.requests || new Array();
+    const hasAccess = !u.isPrivate || followers.includes(me.id);
+
+    if (hasAccess) {
+        picEl.style.filter = "none";
+        document.getElementById('vp-locked-box').style.display = 'none';
+        document.getElementById('vp-unlocked-box').style.display = 'block';
+        const km = distKm(me.lat, me.lon, u.lat, u.lon);
+        document.getElementById('vp-details').innerText = u.gender + " • वय: " + u.age + " • अंतर: " + km.toFixed(1) + " किमी";
+    } else {
+        picEl.style.filter = "blur(6px)";
+        document.getElementById('vp-unlocked-box').style.display = 'none';
+        document.getElementById('vp-locked-box').style.display = 'block';
+        const reqBtn = document.getElementById('req-action-btn');
+        if (requests.includes(me.id)) {
+            reqBtn.innerText = "⏳ विनंती पाठवली आहे (Requested)";
+            reqBtn.disabled = true;
+            reqBtn.style.background = "#475569";
+        } else {
+            reqBtn.innerText = "➕ Follow Request पाठवा";
+            reqBtn.disabled = false;
+            reqBtn.style.background = "#2563eb";
+        }
+    }
+}
+
+function sendFollowRequest() {
+    if (!viewedUser) return;
+    const reqs = viewedUser.requests || new Array();
+    if (!reqs.includes(me.id)) {
+        reqs.push(me.id);
+        db.collection("users").doc(viewedUser.id).update({ requests: reqs });
+    }
+}
+
+function acceptRequest(senderId) {
+    const newReqs = (me.requests || new Array()).filter(function(x) { return x !== senderId; });
+    const newFollowers = me.followers || new Array();
+    if (!newFollowers.includes(senderId)) newFollowers.push(senderId);
+    db.collection("users").doc(me.id).update({ requests: newReqs, followers: newFollowers });
+}
+
+function rejectRequest(senderId) {
+    const newReqs = (me.requests || new Array()).filter(function(x) { return x !== senderId; });
+    db.collection("users").doc(me.id).update({ requests: newReqs });
+}
+
+function renderRequests() {
+    const box = document.getElementById('requests-box');
+    if (!box) return;
+    const reqs = me.requests || new Array();
+    if (reqs.length === 0) { box.innerHTML = "<small style='color:#94a3b8;'>कोणतीही नवीन विनंती नाही</small>"; return; }
+    box.innerHTML = "";
+    reqs.forEach(function(rId) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.style.justifyContent = 'space-between';
+        row.style.marginBottom = '6px';
+        const span = document.createElement('span');
+        span.textContent = "@" + rId;
+        span.style.color = "#fff";
+        const btns = document.createElement('div');
+        btns.className = 'row';
+        const acc = document.createElement('button');
+        acc.textContent = "✓ स्वीकार करा";
+        acc.style.cssText = "padding:5px 10px; font-size:12px; background:#16a34a;";
+        acc.onclick = function() { acceptRequest(rId); };
+        const rej = document.createElement('button');
+        rej.textContent = "✕";
+        rej.style.cssText = "padding:5px 8px; font-size:12px; background:#dc2626;";
+        rej.onclick = function() { rejectRequest(rId); };
+        btns.appendChild(acc); btns.appendChild(rej);
+        row.appendChild(span); row.appendChild(btns);
+        box.appendChild(row);
+    });
+}
+
+function closeProfileView() {
+    document.getElementById('s-view-profile').style.display = 'none';
+    document.getElementById('s2').style.display = 'block';
+}
+
+function proceedToChat() {
+    document.getElementById('s-view-profile').style.display = 'none';
+    openChat(viewedUser);
+}
+
+function proceedToCall() {
+    document.getElementById('s-view-profile').style.display = 'none';
+    openChat(viewedUser);
+    videoCall();
+}
+
+function blockFromProfile() {
+    friend = viewedUser;
+    blockNow();
+    closeProfileView();
+}
+
 function blockNow() {
     if (!confirm(friend.name + " ला ब्लॉक करायचे?")) return;
     const b = me.blocked || new Array();
@@ -230,8 +374,7 @@ function renderBlocked() {
 
 function formatTime(ts) {
     if (!ts) return "आत्ताच";
-    const d = ts.toDate();
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return ts.toDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 function openChat(u) {
@@ -248,121 +391,3 @@ function openChat(u) {
         snap.forEach(function(d) {
             const m = d.data();
             const div = document.createElement('div');
-            div.className = "m " + (m.s === me.id ? "me" : "other");
-            if (m.img) { const im = document.createElement('img'); im.src = m.img; div.appendChild(im); }
-            else { const p = document.createElement('span'); p.textContent = m.txt; div.appendChild(p); }
-            const tm = document.createElement('span');
-            tm.className = 'msg-time';
-            tm.textContent = formatTime(m.t);
-            div.appendChild(tm);
-            box.appendChild(div);
-        });
-        box.scrollTop = box.scrollHeight;
-    });
-}
-
-function sendTxt(imgData) {
-    const inp = document.getElementById('txt');
-    if (!inp.value.trim() && !imgData) return;
-    const cid = [me.id, friend.id].sort().join("_");
-    db.collection("chats").doc(cid).collection("messages").add({
-        s: me.id, txt: inp.value, img: imgData || "", t: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    inp.value = "";
-}
-
-function sendPic() {
-    const f = document.getElementById('chat-pic').files[0];
-    if (!f) return;
-    const r = new FileReader();
-    r.onload = function(e) {
-        const img = new Image();
-        img.onload = function() {
-            const c = document.createElement('canvas');
-            const w = 400, h = img.height * (w / img.width);
-            c.width = w; c.height = h;
-            c.getContext('2d').drawImage(img, 0, 0, w, h);
-            sendTxt(c.toDataURL('image/jpeg', 0.6));
-        };
-        img.src = e.target.result;
-    };
-    r.readAsDataURL(f);
-}
-
-let pc = null, localStream = null, callUnsub = null;
-const stunUrl = "stun:stun.l.google" + ".com:19302";
-const servers = { iceServers: [{ urls: stunUrl }] };
-
-async function videoCall() {
-    const room = [me.id, friend.id].sort().join("_");
-    document.getElementById('call-box').style.display = 'block';
-    document.getElementById('call-status').innerText = "📹 कॅमेरा चालू होत आहे...";
-    try {
-        localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        document.getElementById('local-video').srcObject = localStream;
-    } catch (e) {
-        alert("कृपया Camera आणि Microphone ला Allow करा!");
-        endVideoCall();
-        return;
-    }
-    pc = new RTCPeerConnection(servers);
-    localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
-    pc.ontrack = (event) => {
-        document.getElementById('remote-video').srcObject = event.streams[0];
-        document.getElementById('call-status').innerText = "🟢 व्हिडिओ कॉल सुरू आहे";
-    };
-    const callDoc = db.collection('calls').doc(room);
-    const offerCandidates = callDoc.collection('offerCandidates');
-    const answerCandidates = callDoc.collection('answerCandidates');
-    const docSnap = await callDoc.get();
-    if (!docSnap.exists || !docSnap.data().offer) {
-        document.getElementById('call-status').innerText = "🔔 कॉल लावला आहे, मित्र येण्याची वाट पाहत आहे...";
-        pc.onicecandidate = (e) => { if (e.candidate) offerCandidates.add(e.candidate.toJSON()); };
-        const offerDesc = await pc.createOffer();
-        await pc.setLocalDescription(offerDesc);
-        await callDoc.set({ offer: { sdp: offerDesc.sdp, type: offerDesc.type } });
-        callUnsub = callDoc.onSnapshot(async (snap) => {
-            const data = snap.data();
-            if (!pc.currentRemoteDescription && data && data.answer) {
-                await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
-            }
-        });
-        answerCandidates.onSnapshot((snap) => {
-            snap.docChanges().forEach((c) => {
-                if (c.type === 'added') pc.addIceCandidate(new RTCIceCandidate(c.doc.data()));
-            });
-        });
-    } else {
-        document.getElementById('call-status').innerText = "🟢 कॉल जोडला जात आहे...";
-        pc.onicecandidate = (e) => { if (e.candidate) answerCandidates.add(e.candidate.toJSON()); };
-        const offer = docSnap.data().offer;
-        await pc.setRemoteDescription(new RTCSessionDescription(offer));
-        const answerDesc = await pc.createAnswer();
-        await pc.setLocalDescription(answerDesc);
-        await callDoc.update({ answer: { type: answerDesc.type, sdp: answerDesc.sdp } });
-        offerCandidates.onSnapshot((snap) => {
-            snap.docChanges().forEach((c) => {
-                if (c.type === 'added') pc.addIceCandidate(new RTCIceCandidate(c.doc.data()));
-            });
-        });
-    }
-}
-
-async function endVideoCall() {
-    if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
-    if (pc) { pc.close(); pc = null; }
-    if (callUnsub) { callUnsub(); callUnsub = null; }
-    if (me && friend) {
-        const room = [me.id, friend.id].sort().join("_");
-        await db.collection('calls').doc(room).delete().catch(() => {});
-    }
-    document.getElementById('remote-video').srcObject = null;
-    document.getElementById('local-video').srcObject = null;
-    document.getElementById('call-box').style.display = 'none';
-}
-
-function goBack() {
-    document.getElementById('s3').style.display = 'none';
-    document.getElementById('s2').style.display = 'block';
-}
-
