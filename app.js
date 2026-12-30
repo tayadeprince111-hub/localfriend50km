@@ -357,4 +357,12 @@ async function endVideoCall() {
         await db.collection('calls').doc(room).delete().catch(() => {});
     }
     document.getElementById('remote-video').srcObject = null;
+    document.getElementById('local-video').srcObject = null;
+    document.getElementById('call-box').style.display = 'none';
+}
+
+function goBack() {
+    document.getElementById('s3').style.display = 'none';
+    document.getElementById('s2').style.display = 'block';
+}
 
