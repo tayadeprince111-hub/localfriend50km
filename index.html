@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>५० किमी फ्रेंडशिप अ‍ॅप</title>
+    <title>LocalFriend 50KM - जवळचे मित्र शोधा</title>
     <link rel="stylesheet" href="style.css">
     <script>
         var f1 = "https://www.gstatic" + ".com/firebasejs/10.7.1/firebase-app-compat.js";
@@ -14,68 +14,121 @@
 </head>
 <body>
 
-<div id="s1" class="box">
-    <h2 style="text-align:center; margin-top:0;">प्रोफाइल / लॉगिन</h2>
-    <img id="p-img" class="big-avatar" src="https://ui-avatars.com">
-    <input type="file" id="p-file" accept="image/*" onchange="loadPic()">
-    <input type="text" id="uid" placeholder="युनिक ID टाका (उदा. mayur_1997)">
-    <input type="text" id="uname" placeholder="तुमचे पूर्ण नाव">
-    <input type="number" id="uage" placeholder="तुमचे वय (१८+)">
-    <select id="ugender"><option>मुलगा</option><option>मुलगी</option></select>
-    <button id="go-btn" onclick="startApp()">सुरू करा (लोकेशन Allow करा)</button>
+<!-- १. लॉगिन स्क्रीन -->
+<div id="s1" class="app-wrap">
+    <div class="brand-banner">
+        <div class="logo-circle">💬</div>
+        <h1>LocalFriend 50KM</h1>
+        <p>तुमच्या ५० किमी परिसरातील नवीन मित्र बनवा</p>
+    </div>
+    <div class="card-box">
+        <img id="p-img" class="big-avatar" src="https://ui-avatars.com">
+        <label for="p-file" class="pic-btn">📷 प्रोफाइल फोटो निवडा</label>
+        <input type="file" id="p-file" accept="image/*" style="display:none;" onchange="loadPic()">
+        
+        <input type="text" id="uid" placeholder="तुमचा युनिक ID (उदा. mayur_1997)">
+        <input type="text" id="uname" placeholder="तुमचे पूर्ण नाव">
+        <input type="number" id="uage" placeholder="तुमचे वय (१८+)">
+        <select id="ugender"><option>मुलगा</option><option>मुलगी</option></select>
+        <button id="go-btn" class="primary-btn" onclick="startApp()">सुरू करा (Location Allow करा)</button>
+    </div>
 </div>
 
-<div id="s2" class="box" style="display:none;">
-    <div class="row" style="background:#eef5ff; padding:8px; border-radius:8px; margin-bottom:10px;">
-        <div class="row"><img id="my-pic" class="avatar"><b id="my-tag">@id</b></div>
+<!-- २. मुख्य अ‍ॅप स्क्रीन (टॅब्ससह) -->
+<div id="s2" class="app-wrap" style="display:none; padding-bottom: 75px;">
+    <!-- वरचा लोगो बॅनर -->
+    <div class="top-header">
         <div class="row">
-            <button style="width:auto; padding:5px 8px; background:#6c757d; font-size:12px;" onclick="toggleBlockBox()">🚫 ब्लॉक</button>
-            <button style="width:auto; padding:5px 8px; background:#dc3545; font-size:12px;" onclick="location.reload()">बाहेर पडा</button>
+            <span class="mini-logo">💬</span>
+            <div>
+                <b style="font-size:16px; color:#fff;">LocalFriend 50KM</b><br>
+                <small style="color:#38bdf8;">● ऑनलाइन</small>
+            </div>
+        </div>
+        <span id="my-tag" class="id-pill">@id</span>
+    </div>
+
+    <!-- कमाईसाठी जाहिरात बॅनरची जागा (Ad Space) -->
+    <div id="ad-banner-slot" class="ad-box">
+        <small>📢 जाहिरात (Ad Space - येथे तुमचा Ad कोड पेस्ट करा)</small>
+    </div>
+
+    <!-- टॅब १: ५० किमी आतील मित्र -->
+    <div id="tab-nearby" class="tab-content">
+        <h3 class="sec-title">📍 ५० किमी आतील मित्र</h3>
+        <div id="list">लोकेशन शोधत आहे...</div>
+    </div>
+
+    <!-- टॅब २: ID किंवा नावाने शोधा -->
+    <div id="tab-search" class="tab-content" style="display:none;">
+        <h3 class="sec-title">🔍 मित्र शोधा</h3>
+        <input type="text" id="q" placeholder="मित्राचा ID किंवा नाव टाका..." onkeyup="findUser()">
+        <div id="q-res"></div>
+    </div>
+
+    <!-- टॅब ३: माझे प्रोफाइल आणि ब्लॉक यादी -->
+    <div id="tab-profile" class="tab-content" style="display:none;">
+        <div class="card-box" style="text-align:center;">
+            <img id="prof-pic" class="big-avatar">
+            <h3 id="prof-name" style="margin:5px 0;">नाव</h3>
+            <p id="prof-id" style="color:#38bdf8; margin:0 0 10px 0;">@id</p>
+            <p id="prof-details" style="color:#94a3b8; font-size:14px;"></p>
+            <button class="danger-btn" onclick="logoutNow()">🚪 लॉगआउट (बाहेर पडा)</button>
+        </div>
+        <div class="card-box" style="margin-top:12px;">
+            <h4 style="margin:0 0 8px 0; color:#f87171;">🚫 ब्लॉक केलेले युजर्स</h4>
+            <div id="blk-box">कोणीही ब्लॉक नाही</div>
         </div>
     </div>
-    <div id="blk-box" style="display:none; background:#fff3cd; padding:8px; border-radius:8px; margin-bottom:8px;"></div>
-    <input type="text" id="q" placeholder="ID किंवा नावाने मित्र शोधा..." onkeyup="findUser()">
-    <div id="q-res"></div>
-    <h4>📍 ५० किमी आतील मित्र</h4>
-    <div id="list">शोधत आहे...</div>
+
+    <!-- खालचे नेव्हिगेशन टॅब्स (Bottom Navigation) -->
+    <div class="bottom-nav">
+        <button id="nav-nearby" class="nav-item active" onclick="switchTab('nearby')">📍<br>जवळचे मित्र</button>
+        <button id="nav-search" class="nav-item" onclick="switchTab('search')">🔍<br>शोधा</button>
+        <button id="nav-profile" class="nav-item" onclick="switchTab('profile')">👤<br>प्रोफाइल</button>
+    </div>
 </div>
 
-<div id="s3" class="box" style="display:none;">
-    <div class="row" style="border-bottom:1px solid #ddd; padding-bottom:8px;">
-        <button style="width:auto; padding:6px 10px;" onclick="goBack()">⬅</button>
-        <div class="row"><img id="f-pic" class="avatar"><div><b id="f-name">नाव</b><br><small id="f-id">@id</small></div></div>
+<!-- ३. चॅट स्क्रीन -->
+<div id="s3" class="app-wrap" style="display:none;">
+    <div class="chat-top">
         <div class="row">
-            <button style="width:auto; padding:6px 10px; background:#28a745;" onclick="videoCall()">📹</button>
-            <button style="width:auto; padding:6px 10px; background:#dc3545;" onclick="blockNow()">🚫</button>
+            <button class="icon-btn" onclick="goBack()">⬅</button>
+            <img id="f-pic" class="avatar">
+            <div>
+                <b id="f-name" style="color:#fff;">नाव</b><br>
+                <small id="f-id" style="color:#38bdf8;">@id</small>
+            </div>
+        </div>
+        <div class="row">
+            <button class="call-btn" onclick="videoCall()">📹</button>
+            <button class="blk-btn" onclick="blockNow()">🚫</button>
         </div>
     </div>
-    <div id="msgs"></div>
-    <div class="row">
+
+    <div id="msgs" class="chat-area"></div>
+
+    <div class="chat-footer">
         <input type="file" id="chat-pic" accept="image/*" style="display:none;" onchange="sendPic()">
-        <button style="width:auto;" onclick="document.getElementById('chat-pic').click()">📷</button>
+        <button class="icon-btn" onclick="document.getElementById('chat-pic').click()">📷</button>
         <input type="text" id="txt" placeholder="मेसेज लिहा..." onkeypress="if(event.key==='Enter') sendTxt()">
-        <button style="width:auto;" onclick="sendTxt()">पाठवा</button>
+        <button class="send-btn" onclick="sendTxt()">➤</button>
     </div>
 </div>
 
+<!-- ४. व्हिडिओ कॉल स्क्रीन -->
 <div id="call-box">
-    <div style="background:#111; color:white; padding:12px 15px; display:flex; justify-content:space-between; align-items:center; height:60px; box-sizing:border-box;">
-        <button onclick="endVideoCall()" style="width:auto; margin:0; background:#444; padding:8px 14px;">⬅ Back to Chat</button>
-        <span id="call-status" style="font-weight:bold; font-size:14px;">📹 कॉल जोडत आहे...</span>
-        <button onclick="endVideoCall()" style="width:auto; margin:0; background:#dc3545; padding:8px 14px;">❌ Call Cancel</button>
+    <div class="call-header">
+        <button onclick="endVideoCall()" class="icon-btn">⬅ चॅट</button>
+        <span id="call-status" style="font-weight:bold; font-size:13px;">📹 कॉल जोडत आहे...</span>
+        <button onclick="endVideoCall()" class="danger-btn" style="width:auto; padding:6px 12px; margin:0;">❌ बंद करा</button>
     </div>
-    <div style="position:relative; width:100%; height:calc(100vh - 60px); background:#000; display:flex; justify-content:center; align-items:center;">
-        <video id="remote-video" autoplay playsinline style="width:100%; height:100%; object-fit:cover;"></video>
-        <video id="local-video" autoplay muted playsinline style="position:absolute; bottom:20px; right:20px; width:130px; height:170px; object-fit:cover; border-radius:12px; border:2px solid white; background:#222;"></video>
+    <div class="video-stage">
+        <video id="remote-video" autoplay playsinline></video>
+        <video id="local-video" autoplay muted playsinline></video>
     </div>
 </div>
 
-
-<script>
-    var z1 = "https://unpkg" + ".com/@zegocloud/zego-uikit-prebuilt/zego-uikit-prebuilt.js";
-    document.write('<script src="' + z1 + '"><\/script>');
-</script>
 <script src="app.js"></script>
 </body>
 </html>
-
