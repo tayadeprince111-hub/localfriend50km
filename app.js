@@ -448,6 +448,15 @@ function renderNotifications() {
             const card = document.createElement('div');
             card.className = 'user-card';
             card.style.borderColor = "#2563eb";
+   async function endVideoCall() {
+    if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+    if (pc) { pc.close(); pc = null; }
+    if (callUnsub) { callUnsub(); callUnsub = null; }
+    if (me && friend) {
+        const room = [me.id, friend.id].sort().join("_");
+        await db.collection('calls').doc(room).delete().catch(() => {});
+    }
+    document.getElementById('remote-video').srcObject = null;
     document.getElementById('local-video').srcObject = null;
     document.getElementById('call-box').style.display = 'none';
 }
@@ -456,3 +465,4 @@ function goBack() {
     document.getElementById('s3').style.display = 'none';
     document.getElementById('s2').style.display = 'block';
 }
+
