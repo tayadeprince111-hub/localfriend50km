@@ -448,3 +448,11 @@ function renderNotifications() {
             const card = document.createElement('div');
             card.className = 'user-card';
             card.style.borderColor = "#2563eb";
+    document.getElementById('local-video').srcObject = null;
+    document.getElementById('call-box').style.display = 'none';
+}
+
+function goBack() {
+    document.getElementById('s3').style.display = 'none';
+    document.getElementById('s2').style.display = 'block';
+}
