@@ -53,7 +53,6 @@ window.onload = function() {
     }
 };
 
-// १. नवीन अकाउंट बनवणे (Sign Up)
 function signupUser() {
     const id = document.getElementById('uid').value.trim().toLowerCase().replace(/\s+/g, '_');
     const contact = document.getElementById('ucontact').value.trim().toLowerCase();
@@ -81,22 +80,10 @@ function signupUser() {
 
         navigator.geolocation.getCurrentPosition(function(pos) {
             me = {
-                id: id,
-                contact: contact,
-                password: pass,
-                name: name,
-                age: age,
-                gender: gender,
-                photo: myPhoto,
-                isPrivate: false,
-                followers: new Array(),
-                requests: new Array(),
-                likes: new Array(),
-                posts: new Array(),
-                notifs: new Array(),
-                blocked: new Array(),
-                lat: pos.coords.latitude,
-                lon: pos.coords.longitude
+                id: id, contact: contact, password: pass, name: name, age: age, gender: gender,
+                photo: myPhoto, isPrivate: false, followers: new Array(), requests: new Array(),
+                likes: new Array(), posts: new Array(), notifs: new Array(), blocked: new Array(),
+                lat: pos.coords.latitude, lon: pos.coords.longitude
             };
             db.collection("users").doc(id).set(me).then(function() {
                 localStorage.setItem("lf_uid", me.id);
@@ -110,16 +97,12 @@ function signupUser() {
     });
 }
 
-// २. ID, मोबाईल किंवा Email आणि Password ने लॉगिन करणे
 function loginUser() {
     const userInput = document.getElementById('login-user').value.trim().toLowerCase().replace(/^@/, '');
     const passInput = document.getElementById('login-pass').value.trim();
     const btn = document.getElementById('login-btn');
 
-    if (!userInput || !passInput) {
-        alert("कृपया ID/मोबाईल/Email आणि पासवर्ड दोन्ही टाका!");
-        return;
-    }
+    if (!userInput || !passInput) { alert("कृपया ID/मोबाईल/Email आणि पासवर्ड दोन्ही टाका!"); return; }
 
     btn.innerText = "लॉगिन होत आहे...";
     btn.disabled = true;
@@ -128,9 +111,7 @@ function loginUser() {
         let foundUser = null;
         snap.forEach(function(d) {
             const u = d.data();
-            if (u.id === userInput || u.contact === userInput) {
-                foundUser = u;
-            }
+            if (u.id === userInput || u.contact === userInput) foundUser = u;
         });
 
         if (!foundUser) {
@@ -139,7 +120,6 @@ function loginUser() {
             btn.disabled = false;
             return;
         }
-
         if (foundUser.password !== passInput) {
             alert("पासवर्ड चुकीचा आहे! पुन्हा प्रयत्न करा.");
             btn.innerText = "लॉगिन करा (Log In)";
@@ -147,7 +127,6 @@ function loginUser() {
             return;
         }
 
-        // पासवर्ड बरोबर असल्यास लोकेशन अपडेट करून आत प्रवेश देणे
         navigator.geolocation.getCurrentPosition(function(pos) {
             me = foundUser;
             me.lat = pos.coords.latitude;
@@ -158,7 +137,6 @@ function loginUser() {
                 showHome();
             });
         }, function() {
-            // लोकेशन उपलब्ध नसल्यास जुन्या लोकेशनसह लॉगिन करणे
             me = foundUser;
             if (!me.blocked) me.blocked = new Array();
             localStorage.setItem("lf_uid", me.id);
