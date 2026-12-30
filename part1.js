@@ -14,6 +14,7 @@ let me = null, friend = null, viewedUser = null, all = new Array(), myPhoto = ""
 function showAuthForm(type) {
     document.getElementById('login-box').style.display = (type === 'login') ? 'block' : 'none';
     document.getElementById('signup-box').style.display = (type === 'signup') ? 'block' : 'none';
+    document.getElementById('forgot-box').style.display = (type === 'forgot') ? 'block' : 'none';
 }
 
 function picUrl(u) {
@@ -57,6 +58,7 @@ function signupUser() {
     const id = document.getElementById('uid').value.trim().toLowerCase().replace(/\s+/g, '_');
     const contact = document.getElementById('ucontact').value.trim().toLowerCase();
     const pass = document.getElementById('upass').value.trim();
+    const pass2 = document.getElementById('upass2').value.trim();
     const name = document.getElementById('uname').value.trim();
     const age = document.getElementById('uage').value;
     const gender = document.getElementById('ugender').value;
@@ -65,6 +67,7 @@ function signupUser() {
     if (id.length < 3) { alert("कृपया किमान ३ अक्षरी युनिक ID निवडा!"); return; }
     if (contact.length < 5) { alert("कृपया योग्य मोबाईल नंबर किंवा Email टाका!"); return; }
     if (pass.length < 4) { alert("कृपया किमान ४ अक्षरी पासवर्ड ठेवा!"); return; }
+    if (pass !== pass2) { alert("दोन्ही पासवर्ड जुळत नाहीत! कृपया एकच पासवर्ड दोन्ही बॉक्समध्ये टाका."); return; }
     if (!name || age < 18) { alert("कृपया तुमचे नाव आणि १८+ वय टाका!"); return; }
 
     btn.innerText = "तपासत आहे...";
@@ -141,6 +144,44 @@ function loginUser() {
             if (!me.blocked) me.blocked = new Array();
             localStorage.setItem("lf_uid", me.id);
             showHome();
+        });
+    });
+}
+
+function resetUserPassword() {
+    const idInput = document.getElementById('fp-id').value.trim().toLowerCase().replace(/^@/, '');
+    const contactInput = document.getElementById('fp-contact').value.trim().toLowerCase();
+    const newPass = document.getElementById('fp-newpass').value.trim();
+    const newPass2 = document.getElementById('fp-newpass2').value.trim();
+    const btn = document.getElementById('fp-btn');
+
+    if (!idInput || !contactInput) { alert("कृपया तुमचा युनिक ID आणि मोबाईल/Email टाका!"); return; }
+    if (newPass.length < 4) { alert("कृपया किमान ४ अक्षरी नवीन पासवर्ड टाका!"); return; }
+    if (newPass !== newPass2) { alert("दोन्ही नवीन पासवर्ड जुळत नाहीत!"); return; }
+
+    btn.innerText = "तपासत आहे...";
+    btn.disabled = true;
+
+    db.collection("users").doc(idInput).get().then(function(doc) {
+        if (!doc.exists) {
+            alert("हा युनिक ID सापडला नाही!");
+            btn.innerText = "पासवर्ड बदला (Reset Password)";
+            btn.disabled = false;
+            return;
+        }
+        const u = doc.data();
+        if (u.contact !== contactInput) {
+            alert("टाकलेला मोबाईल नंबर किंवा Email या ID शी जुळत नाही!");
+            btn.innerText = "पासवर्ड बदला (Reset Password)";
+            btn.disabled = false;
+            return;
+        }
+
+        db.collection("users").doc(idInput).update({ password: newPass }).then(function() {
+            alert("✅ पासवर्ड यशस्वीरीत्या बदलला आहे! आता नवीन पासवर्डने लॉगिन करा.");
+            btn.innerText = "पासवर्ड बदला (Reset Password)";
+            btn.disabled = false;
+            showAuthForm('login');
         });
     });
 }
