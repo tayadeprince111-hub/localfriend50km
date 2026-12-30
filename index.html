@@ -20,15 +20,34 @@
         <h1>LocalFriend 50KM</h1>
         <p>तुमच्या ५० किमी परिसरातील नवीन मित्र बनवा</p>
     </div>
-    <div class="card-box">
+
+    <div id="login-box" class="card-box">
+        <h3 style="margin:0 0 12px 0; color:#fff;">अकाउंट लॉगिन करा</h3>
+        <input type="text" id="login-user" placeholder="युनिक ID, मोबाईल नंबर किंवा Email">
+        <input type="password" id="login-pass" placeholder="पासवर्ड (Password)">
+        <button id="login-btn" class="primary-btn" onclick="loginUser()">लॉगिन करा (Log In)</button>
+        
+        <div style="margin-top:15px; border-top:1px solid #334155; padding-top:12px;">
+            <small style="color:#94a3b8;">नवीन युजर आहात का?</small><br>
+            <button onclick="showAuthForm('signup')" style="background:#16a34a; margin-top:6px;">➕ नवीन अकाउंट बनवा (Sign Up)</button>
+        </div>
+    </div>
+
+    <div id="signup-box" class="card-box" style="display:none;">
+        <h3 style="margin:0 0 10px 0; color:#fff;">नवीन अकाउंट बनवा</h3>
         <img id="p-img" class="big-avatar" src="https://ui-avatars.com">
         <label for="p-file" class="pic-btn">📷 प्रोफाइल फोटो निवडा</label>
         <input type="file" id="p-file" accept="image/*" style="display:none;" onchange="loadPic()">
-        <input type="text" id="uid" placeholder="तुमचा युनिक ID (उदा. mayur_1997)">
+        
+        <input type="text" id="uid" placeholder="युनिक ID निवडा (उदा. mayur_1997)">
+        <input type="text" id="ucontact" placeholder="मोबाईल नंबर किंवा Email">
+        <input type="password" id="upass" placeholder="नवीन पासवर्ड तयार करा">
         <input type="text" id="uname" placeholder="तुमचे पूर्ण नाव">
         <input type="number" id="uage" placeholder="तुमचे वय (१८+)">
         <select id="ugender"><option>मुलगा</option><option>मुलगी</option></select>
-        <button id="go-btn" class="primary-btn" onclick="startApp()">सुरू करा (Location Allow करा)</button>
+        
+        <button id="go-btn" class="primary-btn" onclick="signupUser()">अकाउंट तयार करा (Sign Up)</button>
+        <button onclick="showAuthForm('login')" style="background:#334155; margin-top:8px;">⬅ आधीच अकाउंट आहे? लॉगिन करा</button>
     </div>
 </div>
 
@@ -74,12 +93,10 @@
             <p id="prof-details" style="color:#94a3b8; font-size:14px; margin:4px 0;"></p>
             <p id="prof-likes-count" style="color:#f43f5e; font-weight:bold; font-size:14px; margin:6px 0;">❤️ 0 Likes</p>
             
-            <!-- प्रोफाइलमध्ये नवीन फोटो अपलोड करण्याचे बटण -->
             <input type="file" id="post-upload-input" accept="image/*" style="display:none;" onchange="uploadProfilePost()">
             <button id="upload-post-btn" onclick="document.getElementById('post-upload-input').click()" class="primary-btn" style="margin-top:10px; background:linear-gradient(90deg, #ec4899, #8b5cf6);">➕ प्रोफाइलमध्ये फोटो टाका</button>
         </div>
 
-        <!-- माझे अपलोड केलेले फोटोज (Instagram Grid) -->
         <div class="card-box" style="margin-top:12px;">
             <h4 style="margin:0; color:#fff; font-size:14px; text-align:left;">🖼️ माझे फोटोज (<span id="my-posts-count">0</span>)</h4>
             <div id="my-photo-grid" class="photo-grid"></div>
@@ -112,7 +129,6 @@
     </div>
 </div>
 
-<!-- मित्राचा प्रोफाइल पाहण्याची स्क्रीन (Photo Grid सह) -->
 <div id="s-view-profile" class="app-wrap" style="display:none;">
     <div class="chat-top">
         <button class="icon-btn" onclick="closeProfileView()">⬅ मागे</button>
@@ -139,7 +155,6 @@
                 <button class="call-btn" style="width:100%; padding:13px;" onclick="proceedToCall()">📹 व्हिडिओ कॉल</button>
             </div>
             
-            <!-- मित्राचे अपलोड केलेले फोटोज -->
             <div style="margin-top:16px; border-top:1px solid #334155; padding-top:12px; text-align:left;">
                 <b style="font-size:14px; color:#fff;">🖼️ फोटोज (<span id="vp-posts-count">0</span>)</b>
                 <div id="vp-photo-grid" class="photo-grid"></div>
@@ -148,7 +163,6 @@
     </div>
 </div>
 
-<!-- चॅट स्क्रीन -->
 <div id="s3" class="app-wrap" style="display:none;">
     <div class="chat-top">
         <div class="row">
@@ -170,7 +184,6 @@
     </div>
 </div>
 
-<!-- व्हिडिओ कॉल स्क्रीन -->
 <div id="call-box">
     <div class="call-header">
         <button onclick="endVideoCall()" class="icon-btn">⬅ चॅट</button>
@@ -187,6 +200,5 @@
 <script src="part2.js"></script>
 <script src="part3.js"></script>
 <script src="part4.js"></script>
-
 </body>
 </html>
