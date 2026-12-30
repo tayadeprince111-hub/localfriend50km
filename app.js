@@ -76,7 +76,7 @@ function startApp() {
                     showHome();
                 });
             } else {
-                me = { id: id, name: name, age: age, gender: gender, photo: myPhoto, isPrivate: false, followers: new Array(), requests: new Array(), blocked: new Array(), lat: pos.coords.latitude, lon: pos.coords.longitude };
+                me = { id: id, name: name, age: age, gender: gender, photo: myPhoto, isPrivate: false, followers: new Array(), requests: new Array(), likes: new Array(), posts: new Array(), notifs: new Array(), blocked: new Array(), lat: pos.coords.latitude, lon: pos.coords.longitude };
                 ref.set(me).then(function() {
                     localStorage.setItem("lf_uid", me.id);
                     showHome();
@@ -94,12 +94,85 @@ function showHome() {
     document.getElementById('s1').style.display = 'none';
     document.getElementById('s2').style.display = 'block';
     document.getElementById('my-tag').innerText = "@" + me.id;
+    updateMyProfileUI();
+    watchUsers();
+}
+
+function updateMyProfileUI() {
     document.getElementById('prof-pic').src = picUrl(me);
     document.getElementById('prof-name').innerText = me.name;
     document.getElementById('prof-id').innerText = "@" + me.id;
     document.getElementById('prof-details').innerText = me.gender + " • वय: " + me.age;
+    const likeCount = (me.likes || new Array()).length;
+    document.getElementById('prof-likes-count').innerText = "❤️ " + likeCount + " Likes";
     updatePrivacyUI();
-    watchUsers();
+    renderMyPhotoGrid();
+}
+
+function uploadProfilePost() {
+    const f = document.getElementById('post-upload-input').files[0];
+    if (!f) return;
+    const btn = document.getElementById('upload-post-btn');
+    btn.innerText = "⏳ फोटो अपलोड होत आहे...";
+    btn.disabled = true;
+
+    const r = new FileReader();
+    r.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+            const c = document.createElement('canvas');
+            const w = 350, h = img.height * (w / img.width);
+            c.width = w; c.height = h;
+            c.getContext('2d').drawImage(img, 0, 0, w, h);
+            const postImg = c.toDataURL('image/jpeg', 0.65);
+
+            const myPosts = me.posts || new Array();
+            myPosts.unshift({ img: postImg, likes: new Array(), time: Date.now() });
+            if (myPosts.length > 15) myPosts.pop();
+
+            db.collection("users").doc(me.id).update({ posts: myPosts }).then(function() {
+                btn.innerText = "➕ प्रोफाइलमध्ये फोटो टाका";
+                btn.disabled = false;
+            });
+        };
+        img.src = e.target.result;
+    };
+    r.readAsDataURL(f);
+}
+
+function deleteMyPost(idx) {
+    if (!confirm("हा फोटो डिलीट करायचा का?")) return;
+    const myPosts = me.posts || new Array();
+    myPosts.splice(idx, 1);
+    db.collection("users").doc(me.id).update({ posts: myPosts });
+}
+
+function renderMyPhotoGrid() {
+    const grid = document.getElementById('my-photo-grid');
+    const countSpan = document.getElementById('my-posts-count');
+    if (!grid) return;
+    const posts = me.posts || new Array();
+    countSpan.innerText = posts.length;
+    grid.innerHTML = "";
+    if (posts.length === 0) {
+        grid.innerHTML = "<small style='color:#94a3b8; grid-column:span 3; padding:10px;'>अजून कोणताही फोटो अपलोड केलेला नाही.</small>";
+        return;
+    }
+    posts.forEach(function(p, index) {
+        const item = document.createElement('div');
+        item.className = 'grid-item';
+        const im = document.createElement('img');
+        im.src = p.img;
+        const badge = document.createElement('span');
+        badge.style.cssText = "position:absolute; bottom:4px; left:4px; background:rgba(0,0,0,0.7); color:#fff; font-size:10px; padding:2px 5px; border-radius:6px;";
+        badge.textContent = "❤️ " + (p.likes || new Array()).length;
+        const del = document.createElement('button');
+        del.textContent = "✕";
+        del.style.cssText = "position:absolute; top:4px; right:4px; background:rgba(220,38,38,0.85); color:#fff; width:20px; height:20px; padding:0; font-size:11px; border-radius:50%;";
+        del.onclick = function() { deleteMyPost(index); };
+        item.appendChild(im); item.appendChild(badge); item.appendChild(del);
+        grid.appendChild(item);
+    });
 }
 
 function toggleSettingsPanel() {
@@ -126,12 +199,12 @@ function updatePrivacyUI() {
 }
 
 function switchTab(tabName) {
-    document.getElementById('tab-nearby').style.display = tabName === 'nearby' ? 'block' : 'none';
-    document.getElementById('tab-search').style.display = tabName === 'search' ? 'block' : 'none';
-    document.getElementById('tab-profile').style.display = tabName === 'profile' ? 'block' : 'none';
-    document.getElementById('nav-nearby').className = 'nav-item' + (tabName === 'nearby' ? ' active' : '');
-    document.getElementById('nav-search').className = 'nav-item' + (tabName === 'search' ? ' active' : '');
-    document.getElementById('nav-profile').className = 'nav-item' + (tabName === 'profile' ? ' active' : '');
+    const tabs = ['nearby', 'search', 'notif', 'profile'];
+    tabs.forEach(function(t) {
+        document.getElementById('tab-' + t).style.display = (t === tabName) ? 'block' : 'none';
+        document.getElementById('nav-' + t).className = 'nav-item' + (t === tabName ? ' active' : '');
+    });
+    if (tabName === 'notif') document.getElementById('notif-dot').style.display = 'none';
 }
 
 function logoutNow() {
@@ -142,6 +215,18 @@ function distKm(lat1, lon1, lat2, lon2) {
     const R = 6371, p = Math.PI / 180;
     const a = 0.5 - Math.cos((lat2 - lat1) * p)/2 + Math.cos(lat1 * p) * Math.cos(lat2 * p) * (1 - Math.cos((lon2 - lon1) * p))/2;
     return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+function pushNotification(targetUserId, messageText) {
+    const ref = db.collection("users").doc(targetUserId);
+    ref.get().then(function(doc) {
+        if (doc.exists) {
+            const list = doc.data().notifs || new Array();
+            list.unshift({ text: messageText, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+            if (list.length > 25) list.pop();
+            ref.update({ notifs: list, hasNewNotif: true });
+        }
+    });
 }
 
 function makeUserCard(u, extraText) {
@@ -184,10 +269,10 @@ function watchUsers() {
             all.push(u);
             if (u.id === me.id) me = u;
         });
-        updatePrivacyUI();
+        updateMyProfileUI();
         renderList();
         renderBlocked();
-        renderRequests();
+        renderNotifications();
         if (viewedUser && document.getElementById('s-view-profile').style.display === 'block') {
             const updatedV = all.find(function(x) { return x.id === viewedUser.id; });
             if (updatedV) viewUserProfile(updatedV);
@@ -241,6 +326,7 @@ function viewUserProfile(u) {
 
     const followers = u.followers || new Array();
     const requests = u.requests || new Array();
+    const likes = u.likes || new Array();
     const hasAccess = !u.isPrivate || followers.includes(me.id);
 
     if (hasAccess) {
@@ -249,6 +335,9 @@ function viewUserProfile(u) {
         document.getElementById('vp-unlocked-box').style.display = 'block';
         const km = distKm(me.lat, me.lon, u.lat, u.lon);
         document.getElementById('vp-details').innerText = u.gender + " • वय: " + u.age + " • अंतर: " + km.toFixed(1) + " किमी";
+        const likeBtn = document.getElementById('like-photo-btn');
+        likeBtn.innerText = (likes.includes(me.id) ? "❤️ Liked (" : "🤍 प्रोफाइल लाईक करा (") + likes.length + ")";
+        renderFriendPhotoGrid(u);
     } else {
         picEl.style.filter = "blur(6px)";
         document.getElementById('vp-unlocked-box').style.display = 'none';
@@ -266,12 +355,59 @@ function viewUserProfile(u) {
     }
 }
 
+function renderFriendPhotoGrid(u) {
+    const grid = document.getElementById('vp-photo-grid');
+    const countSpan = document.getElementById('vp-posts-count');
+    const posts = u.posts || new Array();
+    countSpan.innerText = posts.length;
+    grid.innerHTML = "";
+    if (posts.length === 0) {
+        grid.innerHTML = "<small style='color:#94a3b8; grid-column:span 3;'>अजून कोणताही फोटो नाही.</small>";
+        return;
+    }
+    posts.forEach(function(p, idx) {
+        const item = document.createElement('div');
+        item.className = 'grid-item';
+        const im = document.createElement('img');
+        im.src = p.img;
+        const pLikes = p.likes || new Array();
+        const likeBtn = document.createElement('button');
+        likeBtn.textContent = (pLikes.includes(me.id) ? "❤️ " : "🤍 ") + pLikes.length;
+        likeBtn.style.cssText = "position:absolute; bottom:4px; left:4px; background:rgba(0,0,0,0.75); color:#fff; width:auto; font-size:11px; padding:3px 7px; border-radius:10px;";
+        likeBtn.onclick = function() { likePostItem(u, idx); };
+        item.appendChild(im); item.appendChild(likeBtn);
+        grid.appendChild(item);
+    });
+}
+
+function likePostItem(u, idx) {
+    const posts = u.posts || new Array();
+    if (!posts[idx]) return;
+    if (!posts[idx].likes) posts[idx].likes = new Array();
+    if (!posts[idx].likes.includes(me.id)) {
+        posts[idx].likes.push(me.id);
+        db.collection("users").doc(u.id).update({ posts: posts });
+        pushNotification(u.id, "❤️ " + me.name + " (@" + me.id + ") ने तुमच्या फोटोला लाईक केले!");
+    }
+}
+
+function likeUserPhoto() {
+    if (!viewedUser) return;
+    const likes = viewedUser.likes || new Array();
+    if (!likes.includes(me.id)) {
+        likes.push(me.id);
+        db.collection("users").doc(viewedUser.id).update({ likes: likes });
+        pushNotification(viewedUser.id, "❤️ " + me.name + " (@" + me.id + ") ने तुमच्या प्रोफाइलला लाईक केले!");
+    }
+}
+
 function sendFollowRequest() {
     if (!viewedUser) return;
     const reqs = viewedUser.requests || new Array();
     if (!reqs.includes(me.id)) {
         reqs.push(me.id);
         db.collection("users").doc(viewedUser.id).update({ requests: reqs });
+        pushNotification(viewedUser.id, "📩 " + me.name + " (@" + me.id + ") ने तुम्हाला फ्रेंड रिक्वेस्ट पाठवली आहे.");
     }
 }
 
@@ -280,6 +416,7 @@ function acceptRequest(senderId) {
     const newFollowers = me.followers || new Array();
     if (!newFollowers.includes(senderId)) newFollowers.push(senderId);
     db.collection("users").doc(me.id).update({ requests: newReqs, followers: newFollowers });
+    pushNotification(senderId, "✅ " + me.name + " (@" + me.id + ") ने तुमची फ्रेंड रिक्वेस्ट स्वीकारली! आता तुम्ही त्यांचा प्रोफाइल आणि फोटोज पाहू शकता.");
 }
 
 function rejectRequest(senderId) {
@@ -287,107 +424,27 @@ function rejectRequest(senderId) {
     db.collection("users").doc(me.id).update({ requests: newReqs });
 }
 
-function renderRequests() {
-    const box = document.getElementById('requests-box');
-    if (!box) return;
+function renderNotifications() {
+    const reqArea = document.getElementById('notif-requests-area');
+    const listArea = document.getElementById('notif-list');
+    const dot = document.getElementById('notif-dot');
+    if (!reqArea || !listArea) return;
+
     const reqs = me.requests || new Array();
-    if (reqs.length === 0) { box.innerHTML = "<small style='color:#94a3b8;'>कोणतीही नवीन विनंती नाही</small>"; return; }
-    box.innerHTML = "";
-    reqs.forEach(function(rId) {
-        const row = document.createElement('div');
-        row.className = 'row';
-        row.style.justifyContent = 'space-between';
-        row.style.marginBottom = '6px';
-        const span = document.createElement('span');
-        span.textContent = "@" + rId;
-        span.style.color = "#fff";
-        const btns = document.createElement('div');
-        btns.className = 'row';
-        const acc = document.createElement('button');
-        acc.textContent = "✓ स्वीकार करा";
-        acc.style.cssText = "padding:5px 10px; font-size:12px; background:#16a34a;";
-        acc.onclick = function() { acceptRequest(rId); };
-        const rej = document.createElement('button');
-        rej.textContent = "✕";
-        rej.style.cssText = "padding:5px 8px; font-size:12px; background:#dc2626;";
-        rej.onclick = function() { rejectRequest(rId); };
-        btns.appendChild(acc); btns.appendChild(rej);
-        row.appendChild(span); row.appendChild(btns);
-        box.appendChild(row);
-    });
-}
+    const notifs = me.notifs || new Array();
 
-function closeProfileView() {
-    document.getElementById('s-view-profile').style.display = 'none';
-    document.getElementById('s2').style.display = 'block';
-}
+    if ((reqs.length > 0 || me.hasNewNotif) && document.getElementById('tab-notif').style.display !== 'block') {
+        dot.style.display = 'block';
+    }
 
-function proceedToChat() {
-    document.getElementById('s-view-profile').style.display = 'none';
-    openChat(viewedUser);
-}
+    reqArea.innerHTML = "";
+    if (reqs.length > 0) {
+        const title = document.createElement('h4');
+        title.textContent = "📩 आलेल्या फ्रेंड रिक्वेस्ट (" + reqs.length + ")";
+        title.style.cssText = "margin:0 0 8px 0; color:#38bdf8; font-size:14px;";
+        reqArea.appendChild(title);
 
-function proceedToCall() {
-    document.getElementById('s-view-profile').style.display = 'none';
-    openChat(viewedUser);
-    videoCall();
-}
-
-function blockFromProfile() {
-    friend = viewedUser;
-    blockNow();
-    closeProfileView();
-}
-
-function blockNow() {
-    if (!confirm(friend.name + " ला ब्लॉक करायचे?")) return;
-    const b = me.blocked || new Array();
-    b.push(friend.id);
-    db.collection("users").doc(me.id).update({ blocked: b }).then(goBack);
-}
-
-function unblock(id) {
-    const b = (me.blocked || new Array()).filter(function(x) { return x !== id; });
-    db.collection("users").doc(me.id).update({ blocked: b });
-}
-
-function renderBlocked() {
-    const box = document.getElementById('blk-box');
-    box.innerHTML = "";
-    const b = me.blocked || new Array();
-    if (b.length === 0) { box.innerHTML = "<small style='color:#94a3b8;'>कोणीही ब्लॉक नाही</small>"; return; }
-    b.forEach(function(id) {
-        const row = document.createElement('div');
-        row.className = 'row';
-        row.style.justifyContent = 'space-between';
-        row.style.marginBottom = '6px';
-        const span = document.createElement('span');
-        span.textContent = "@" + id;
-        const btn = document.createElement('button');
-        btn.textContent = "अनब्लॉक";
-        btn.style.cssText = "padding:4px 10px; font-size:12px; background:#16a34a;";
-        btn.onclick = function() { unblock(id); };
-        row.appendChild(span); row.appendChild(btn);
-        box.appendChild(row);
-    });
-}
-
-function formatTime(ts) {
-    if (!ts) return "आत्ताच";
-    return ts.toDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-
-function openChat(u) {
-    friend = u;
-    document.getElementById('s2').style.display = 'none';
-    document.getElementById('s3').style.display = 'block';
-    document.getElementById('f-name').innerText = u.name;
-    document.getElementById('f-id').innerText = "@" + u.id;
-    document.getElementById('f-pic').src = picUrl(u);
-    const cid = [me.id, u.id].sort().join("_");
-    db.collection("chats").doc(cid).collection("messages").orderBy("t").onSnapshot(function(snap) {
-        const box = document.getElementById('msgs');
-        box.innerHTML = "";
-        snap.forEach(function(d) {
-            const m = d.data();
-            const div = document.createElement('div');
+        reqs.forEach(function(rId) {
+            const card = document.createElement('div');
+            card.className = 'user-card';
+            card.style.borderColor = "#2563eb";
