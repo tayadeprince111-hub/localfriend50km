@@ -448,7 +448,7 @@ function renderNotifications() {
             const card = document.createElement('div');
             card.className = 'user-card';
             card.style.borderColor = "#2563eb";
-   async function endVideoCall() {
+async function endVideoCall() {
     if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
     if (pc) { pc.close(); pc = null; }
     if (callUnsub) { callUnsub(); callUnsub = null; }
