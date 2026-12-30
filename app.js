@@ -13,7 +13,7 @@ let me = null, friend = null, all = new Array(), myPhoto = "";
 
 function picUrl(u) {
     if (u && u.photo && u.photo.length > 20) return u.photo;
-    const base = "https://ui-avatars" + ".com/api/?name=";
+    const base = "https://ui-avatars" + ".com/api/?background=2563eb&color=fff&name=";
     return base + encodeURIComponent(u.name || "U");
 }
 
@@ -35,6 +35,19 @@ function loadPic() {
     r.readAsDataURL(f);
 }
 
+window.onload = function() {
+    const savedId = localStorage.getItem("lf_uid");
+    if (savedId) {
+        db.collection("users").doc(savedId).get().then(function(doc) {
+            if (doc.exists) {
+                me = doc.data();
+                if (!me.blocked) me.blocked = new Array();
+                showHome();
+            }
+        });
+    }
+};
+
 function startApp() {
     const id = document.getElementById('uid').value.trim().toLowerCase().replace(/\s+/g, '_');
     const name = document.getElementById('uname').value.trim();
@@ -46,7 +59,7 @@ function startApp() {
         alert("कृपया योग्य ID, नाव आणि १८+ वय टाका!");
         return;
     }
-    btn.innerText = "थांबा, लोकेशन घेत आहे...";
+    btn.innerText = "लोकेशन घेत आहे...";
     btn.disabled = true;
 
     navigator.geolocation.getCurrentPosition(function(pos) {
@@ -58,15 +71,21 @@ function startApp() {
                 me.lon = pos.coords.longitude;
                 if (!me.blocked) me.blocked = new Array();
                 if (myPhoto) me.photo = myPhoto;
-                ref.update({ lat: me.lat, lon: me.lon, photo: me.photo || "" }).then(showHome);
+                ref.update({ lat: me.lat, lon: me.lon, photo: me.photo || "" }).then(function() {
+                    localStorage.setItem("lf_uid", me.id);
+                    showHome();
+                });
             } else {
                 me = { id: id, name: name, age: age, gender: gender, photo: myPhoto, blocked: new Array(), lat: pos.coords.latitude, lon: pos.coords.longitude };
-                ref.set(me).then(showHome);
+                ref.set(me).then(function() {
+                    localStorage.setItem("lf_uid", me.id);
+                    showHome();
+                });
             }
         });
     }, function() {
         alert("कृपया ब्राउझरमध्ये Location Allow करा!");
-        btn.innerText = "सुरू करा (लोकेशन Allow करा)";
+        btn.innerText = "सुरू करा (Location Allow करा)";
         btn.disabled = false;
     });
 }
@@ -75,8 +94,25 @@ function showHome() {
     document.getElementById('s1').style.display = 'none';
     document.getElementById('s2').style.display = 'block';
     document.getElementById('my-tag').innerText = "@" + me.id;
-    document.getElementById('my-pic').src = picUrl(me);
+    document.getElementById('prof-pic').src = picUrl(me);
+    document.getElementById('prof-name').innerText = me.name;
+    document.getElementById('prof-id').innerText = "@" + me.id;
+    document.getElementById('prof-details').innerText = me.gender + " • वय: " + me.age;
     watchUsers();
+}
+
+function switchTab(tabName) {
+    document.getElementById('tab-nearby').style.display = tabName === 'nearby' ? 'block' : 'none';
+    document.getElementById('tab-search').style.display = tabName === 'search' ? 'block' : 'none';
+    document.getElementById('tab-profile').style.display = tabName === 'profile' ? 'block' : 'none';
+    document.getElementById('nav-nearby').className = 'nav-item' + (tabName === 'nearby' ? ' active' : '');
+    document.getElementById('nav-search').className = 'nav-item' + (tabName === 'search' ? ' active' : '');
+    document.getElementById('nav-profile').className = 'nav-item' + (tabName === 'profile' ? ' active' : '');
+}
+
+function logoutNow() {
+    localStorage.removeItem("lf_uid");
+    location.reload();
 }
 function distKm(lat1, lon1, lat2, lon2) {
     const R = 6371, p = Math.PI / 180;
@@ -84,10 +120,9 @@ function distKm(lat1, lon1, lat2, lon2) {
     return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-function makeUserCard(u, extraText, bgColor) {
+function makeUserCard(u, extraText) {
     const card = document.createElement('div');
-    card.className = 'card';
-    if (bgColor) card.style.background = bgColor;
+    card.className = 'user-card';
     const left = document.createElement('div');
     left.className = 'row';
     const img = document.createElement('img');
@@ -95,13 +130,19 @@ function makeUserCard(u, extraText, bgColor) {
     img.src = picUrl(u);
     const info = document.createElement('div');
     const title = document.createElement('b');
-    title.textContent = u.name + " (@" + u.id + ")";
+    title.style.color = "#fff";
+    title.textContent = u.name;
+    const idSpan = document.createElement('small');
+    idSpan.style.color = "#38bdf8";
+    idSpan.textContent = " @" + u.id;
     const sub = document.createElement('small');
+    sub.style.color = "#94a3b8";
     sub.textContent = extraText;
-    info.appendChild(title); info.appendChild(document.createElement('br')); info.appendChild(sub);
+    info.appendChild(title); info.appendChild(idSpan); info.appendChild(document.createElement('br')); info.appendChild(sub);
     left.appendChild(img); left.appendChild(info);
     const btn = document.createElement('button');
-    btn.textContent = "चॅट";
+    btn.className = 'chat-open-btn';
+    btn.textContent = "बोलवा 💬";
     btn.onclick = function() { openChat(u); };
     card.appendChild(left); card.appendChild(btn);
     return card;
@@ -131,11 +172,11 @@ function renderList() {
             const km = distKm(me.lat, me.lon, u.lat, u.lon);
             if (km <= 50) {
                 n++;
-                div.appendChild(makeUserCard(u, u.gender + ", " + u.age + " • " + km.toFixed(1) + " किमी", ""));
+                div.appendChild(makeUserCard(u, u.gender + ", " + u.age + " • " + km.toFixed(1) + " किमी दूर"));
             }
         }
     });
-    if (n === 0) div.textContent = "सध्या ५० किमी मध्ये कोणी नाही. वरून ID/नावाने शोधा.";
+    if (n === 0) div.innerHTML = "<p style='color:#94a3b8; font-size:14px;'>सध्या ५० किमी परिसरात कोणी नाही. खालच्या 'शोधा' टॅबमधून मित्र शोधा.</p>";
 }
 
 function findUser() {
@@ -148,7 +189,7 @@ function findUser() {
         const uB = u.blocked || new Array();
         if (u.id !== me.id && !myB.includes(u.id) && !uB.includes(me.id)) {
             if (u.id.includes(q) || u.name.toLowerCase().includes(q)) {
-                res.appendChild(makeUserCard(u, u.gender + ", वय: " + u.age, "#f3e8ff"));
+                res.appendChild(makeUserCard(u, u.gender + ", वय: " + u.age));
             }
         }
     });
@@ -166,28 +207,31 @@ function unblock(id) {
     db.collection("users").doc(me.id).update({ blocked: b });
 }
 
-function toggleBlockBox() {
-    const b = document.getElementById('blk-box');
-    b.style.display = b.style.display === 'none' ? 'block' : 'none';
-}
-
 function renderBlocked() {
     const box = document.getElementById('blk-box');
     box.innerHTML = "";
     const b = me.blocked || new Array();
-    if (b.length === 0) { box.textContent = "कोणीही ब्लॉक नाही"; return; }
+    if (b.length === 0) { box.innerHTML = "<small style='color:#94a3b8;'>कोणीही ब्लॉक नाही</small>"; return; }
     b.forEach(function(id) {
         const row = document.createElement('div');
         row.className = 'row';
+        row.style.justifyContent = 'space-between';
+        row.style.marginBottom = '6px';
         const span = document.createElement('span');
         span.textContent = "@" + id;
         const btn = document.createElement('button');
         btn.textContent = "अनब्लॉक";
-        btn.style.cssText = "width:auto; padding:4px 8px; font-size:11px; background:#28a745;";
+        btn.style.cssText = "padding:4px 10px; font-size:12px; background:#16a34a;";
         btn.onclick = function() { unblock(id); };
         row.appendChild(span); row.appendChild(btn);
         box.appendChild(row);
     });
+}
+
+function formatTime(ts) {
+    if (!ts) return "आत्ताच";
+    const d = ts.toDate();
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 function openChat(u) {
@@ -206,7 +250,11 @@ function openChat(u) {
             const div = document.createElement('div');
             div.className = "m " + (m.s === me.id ? "me" : "other");
             if (m.img) { const im = document.createElement('img'); im.src = m.img; div.appendChild(im); }
-            else { div.textContent = m.txt; }
+            else { const p = document.createElement('span'); p.textContent = m.txt; div.appendChild(p); }
+            const tm = document.createElement('span');
+            tm.className = 'msg-time';
+            tm.textContent = formatTime(m.t);
+            div.appendChild(tm);
             box.appendChild(div);
         });
         box.scrollTop = box.scrollHeight;
@@ -249,28 +297,23 @@ async function videoCall() {
     const room = [me.id, friend.id].sort().join("_");
     document.getElementById('call-box').style.display = 'block';
     document.getElementById('call-status').innerText = "📹 कॅमेरा चालू होत आहे...";
-
     try {
         localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
         document.getElementById('local-video').srcObject = localStream;
     } catch (e) {
-        alert("कृपया ब्राउझरमध्ये Camera आणि Microphone ला Allow करा!");
+        alert("कृपया Camera आणि Microphone ला Allow करा!");
         endVideoCall();
         return;
     }
-
     pc = new RTCPeerConnection(servers);
     localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
-
     pc.ontrack = (event) => {
         document.getElementById('remote-video').srcObject = event.streams[0];
         document.getElementById('call-status').innerText = "🟢 व्हिडिओ कॉल सुरू आहे";
     };
-
     const callDoc = db.collection('calls').doc(room);
     const offerCandidates = callDoc.collection('offerCandidates');
     const answerCandidates = callDoc.collection('answerCandidates');
-
     const docSnap = await callDoc.get();
     if (!docSnap.exists || !docSnap.data().offer) {
         document.getElementById('call-status').innerText = "🔔 कॉल लावला आहे, मित्र येण्याची वाट पाहत आहे...";
@@ -278,7 +321,6 @@ async function videoCall() {
         const offerDesc = await pc.createOffer();
         await pc.setLocalDescription(offerDesc);
         await callDoc.set({ offer: { sdp: offerDesc.sdp, type: offerDesc.type } });
-
         callUnsub = callDoc.onSnapshot(async (snap) => {
             const data = snap.data();
             if (!pc.currentRemoteDescription && data && data.answer) {
@@ -298,7 +340,6 @@ async function videoCall() {
         const answerDesc = await pc.createAnswer();
         await pc.setLocalDescription(answerDesc);
         await callDoc.update({ answer: { type: answerDesc.type, sdp: answerDesc.sdp } });
-
         offerCandidates.onSnapshot((snap) => {
             snap.docChanges().forEach((c) => {
                 if (c.type === 'added') pc.addIceCandidate(new RTCIceCandidate(c.doc.data()));
@@ -316,12 +357,4 @@ async function endVideoCall() {
         await db.collection('calls').doc(room).delete().catch(() => {});
     }
     document.getElementById('remote-video').srcObject = null;
-    document.getElementById('local-video').srcObject = null;
-    document.getElementById('call-box').style.display = 'none';
-}
-
-function goBack() {
-    document.getElementById('s3').style.display = 'none';
-    document.getElementById('s2').style.display = 'block';
-}
 
