@@ -9,12 +9,22 @@ const cfg = {
 firebase.initializeApp(cfg);
 const db = firebase.firestore();
 
+const EMAILJS_PUBLIC_KEY = "तुमची_PUBLIC_KEY";
+const EMAILJS_SERVICE_ID = "तुमचा_SERVICE_ID";
+const EMAILJS_TEMPLATE_ID = "तुमचा_TEMPLATE_ID";
+
+if (typeof emailjs !== 'undefined' && EMAILJS_PUBLIC_KEY !== "तुमची_PUBLIC_KEY") {
+    emailjs.init(EMAILJS_PUBLIC_KEY);
+}
+
 let me = null, friend = null, viewedUser = null, all = new Array(), myPhoto = "";
+let generatedOtp = null, resetTargetId = null;
 
 function showAuthForm(type) {
     document.getElementById('login-box').style.display = (type === 'login') ? 'block' : 'none';
     document.getElementById('signup-box').style.display = (type === 'signup') ? 'block' : 'none';
     document.getElementById('forgot-box').style.display = (type === 'forgot') ? 'block' : 'none';
+    document.getElementById('otp-verify-section').style.display = 'none';
 }
 
 function picUrl(u) {
@@ -65,9 +75,9 @@ function signupUser() {
     const btn = document.getElementById('go-btn');
 
     if (id.length < 3) { alert("कृपया किमान ३ अक्षरी युनिक ID निवडा!"); return; }
-    if (contact.length < 5) { alert("कृपया योग्य मोबाईल नंबर किंवा Email टाका!"); return; }
+    if (!contact.includes("@")) { alert("कृपया वैध Email पत्ता टाका (उदा. name@gmail.com)!"); return; }
     if (pass.length < 4) { alert("कृपया किमान ४ अक्षरी पासवर्ड ठेवा!"); return; }
-    if (pass !== pass2) { alert("दोन्ही पासवर्ड जुळत नाहीत! कृपया एकच पासवर्ड दोन्ही बॉक्समध्ये टाका."); return; }
+    if (pass !== pass2) { alert("दोन्ही पासवर्ड जुळत नाहीत!"); return; }
     if (!name || age < 18) { alert("कृपया तुमचे नाव आणि १८+ वय टाका!"); return; }
 
     btn.innerText = "तपासत आहे...";
@@ -105,7 +115,7 @@ function loginUser() {
     const passInput = document.getElementById('login-pass').value.trim();
     const btn = document.getElementById('login-btn');
 
-    if (!userInput || !passInput) { alert("कृपया ID/मोबाईल/Email आणि पासवर्ड दोन्ही टाका!"); return; }
+    if (!userInput || !passInput) { alert("कृपया ID किंवा Email आणि पासवर्ड दोन्ही टाका!"); return; }
 
     btn.innerText = "लॉगिन होत आहे...";
     btn.disabled = true;
@@ -148,41 +158,55 @@ function loginUser() {
     });
 }
 
-function resetUserPassword() {
+function sendResetOtp() {
     const idInput = document.getElementById('fp-id').value.trim().toLowerCase().replace(/^@/, '');
-    const contactInput = document.getElementById('fp-contact').value.trim().toLowerCase();
-    const newPass = document.getElementById('fp-newpass').value.trim();
-    const newPass2 = document.getElementById('fp-newpass2').value.trim();
-    const btn = document.getElementById('fp-btn');
+    const emailInput = document.getElementById('fp-contact').value.trim().toLowerCase();
+    const btn = document.getElementById('send-otp-btn');
 
-    if (!idInput || !contactInput) { alert("कृपया तुमचा युनिक ID आणि मोबाईल/Email टाका!"); return; }
-    if (newPass.length < 4) { alert("कृपया किमान ४ अक्षरी नवीन पासवर्ड टाका!"); return; }
-    if (newPass !== newPass2) { alert("दोन्ही नवीन पासवर्ड जुळत नाहीत!"); return; }
+    if (!idInput || !emailInput.includes("@")) { alert("कृपया तुमचा युनिक ID आणि नोंदणी केलेला Email टाका!"); return; }
 
-    btn.innerText = "तपासत आहे...";
+    btn.innerText = "OTP पाठवत आहे...";
     btn.disabled = true;
 
     db.collection("users").doc(idInput).get().then(function(doc) {
-        if (!doc.exists) {
-            alert("हा युनिक ID सापडला नाही!");
-            btn.innerText = "पासवर्ड बदला (Reset Password)";
-            btn.disabled = false;
-            return;
-        }
-        const u = doc.data();
-        if (u.contact !== contactInput) {
-            alert("टाकलेला मोबाईल नंबर किंवा Email या ID शी जुळत नाही!");
-            btn.innerText = "पासवर्ड बदला (Reset Password)";
+        if (!doc.exists || doc.data().contact !== emailInput) {
+            alert("हा ID किंवा Email जुळत नाही! बरोबर माहिती तपासा.");
+            btn.innerText = "📩 Email वर OTP पाठवा";
             btn.disabled = false;
             return;
         }
 
-        db.collection("users").doc(idInput).update({ password: newPass }).then(function() {
-            alert("✅ पासवर्ड यशस्वीरीत्या बदलला आहे! आता नवीन पासवर्डने लॉगिन करा.");
-            btn.innerText = "पासवर्ड बदला (Reset Password)";
+        generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+        resetTargetId = idInput;
+
+        emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+            to_email: emailInput,
+            otp: generatedOtp
+        }).then(function() {
+            alert("✅ तुमच्या Email (" + emailInput + ") वर ६-अंकी OTP पाठवला आहे!");
+            document.getElementById('otp-verify-section').style.display = 'block';
+            btn.innerText = "🔄 पुन्हा OTP पाठवा";
             btn.disabled = false;
-            showAuthForm('login');
+        }, function(err) {
+            alert("Email पाठवताना त्रुटी आली: " + JSON.stringify(err));
+            btn.innerText = "📩 Email वर OTP पाठवा";
+            btn.disabled = false;
         });
+    });
+}
+
+function verifyAndResetPassword() {
+    const userOtp = document.getElementById('fp-otp-input').value.trim();
+    const newPass = document.getElementById('fp-newpass').value.trim();
+    const newPass2 = document.getElementById('fp-newpass2').value.trim();
+
+    if (userOtp !== generatedOtp) { alert("❌ चुकीचा OTP! तुमच्या Email मधील ६-अंकी नंबर तपासा."); return; }
+    if (newPass.length < 4 || newPass !== newPass2) { alert("कृपया किमान ४ अक्षरी पासवर्ड टाका आणि दोन्ही बॉक्समध्ये एकच पासवर्ड लिहा."); return; }
+
+    db.collection("users").doc(resetTargetId).update({ password: newPass }).then(function() {
+        alert("🎉 पासवर्ड यशस्वीरीत्या बदलला आहे! आता नवीन पासवर्डने लॉगिन करा.");
+        generatedOtp = null;
+        showAuthForm('login');
     });
 }
 
