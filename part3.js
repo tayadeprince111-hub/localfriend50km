@@ -90,7 +90,6 @@ function viewUserProfile(u) {
         else { reqBtn.innerText = "➕ Follow Request पाठवा"; reqBtn.disabled = false; reqBtn.style.background = "#2563eb"; }
     }
 }
-
 function renderFriendPhotoGrid(u) {
     const grid = document.getElementById('vp-photo-grid');
     const posts = u.posts || new Array();
@@ -175,8 +174,15 @@ function renderNotifications() {
     });
 }
 
-function clearNotifications() { db.collection("users").doc(me.id).update({ notifs: new Array(), hasNewNotif: false }); }
-function closeProfileView() { document.getElementById('s-view-profile').style.display = 'none'; document.getElementById('s2').style.display = 'block'; }
+function clearNotifications() {
+    db.collection("users").doc(me.id).update({ notifs: new Array(), hasNewNotif: false });
+}
+
+function closeProfileView() {
+    document.getElementById('s-view-profile').style.display = 'none';
+    document.getElementById('s2').style.display = 'block';
+}
+
 function proceedToChat() {
     document.getElementById('s-view-profile').style.display = 'none';
     openChat(viewedUser);
