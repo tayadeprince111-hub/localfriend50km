@@ -194,7 +194,7 @@ function sendTxt(imgData) {
 
 function sendPic() {
     const inp = document.getElementById('chat-pic');
-    const f = inp.files.item(0);
+    const f = inp.files[0];
     if (!f) return;
     const r = new FileReader();
     r.onload = function(e) {
@@ -241,7 +241,7 @@ async function startCall(mode) {
     pc = new RTCPeerConnection(servers);
     localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
     pc.ontrack = (e) => {
-        document.getElementById('remote-video').srcObject = e.streams.item(0);
+        document.getElementById('remote-video').srcObject = e.streams[0];
         document.getElementById('call-status').innerText = isVideo ? "🟢 व्हिडिओ कॉल सुरू आहे" : "🟢 ऑडिओ कॉल सुरू आहे";
     };
 
