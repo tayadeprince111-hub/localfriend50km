@@ -177,3 +177,7 @@ function renderNotifications() {
 
 function clearNotifications() { db.collection("users").doc(me.id).update({ notifs: new Array(), hasNewNotif: false }); }
 function closeProfileView() { document.getElementById('s-view-profile').style.display = 'none'; document.getElementById('s2').style.display = 'block'; }
+function proceedToChat() {
+    document.getElementById('s-view-profile').style.display = 'none';
+    openChat(viewedUser);
+}
