@@ -20,20 +20,20 @@ function blockFromProfile() {
 
 function blockNow() {
     if (!confirm(friend.name + " ला ब्लॉक करायचे?")) return;
-    const b = me.blocked || [];
+    const b = me.blocked || new Array();
     b.push(friend.id);
     db.collection("users").doc(me.id).update({ blocked: b }).then(goBack);
 }
 
 function unblock(id) {
-    const b = (me.blocked || []).filter(function(x) { return x !== id; });
+    const b = (me.blocked || new Array()).filter(function(x) { return x !== id; });
     db.collection("users").doc(me.id).update({ blocked: b });
 }
 
 function renderBlocked() {
     const box = document.getElementById('blk-box');
     box.innerHTML = "";
-    const b = me.blocked || [];
+    const b = me.blocked || new Array();
     if (b.length === 0) { box.innerHTML = "कोणीही ब्लॉक नाही"; return; }
     b.forEach(function(id) {
         const row = document.createElement('div');
@@ -96,10 +96,27 @@ function listenAllIncomingMessages() {
         if (!doc.exists) return;
         const data = doc.data();
         if (data && data.time && data.time > startTime && data.fromId !== me.id) {
-            const isChatOpen = (document.getElementById('s3').style.display === 'block' && friend && friend.id === data.fromId);
-            if (!isChatOpen) {
-                const senderObj = all.find(function(u) { return u.id === data.fromId; }) || { id: data.fromId, name: data.fromName || data.fromId };
-                showIncomingToast(senderObj, data.text);
+            const senderObj = all.find(function(u) { return u.id === data.fromId; }) || { id: data.fromId, name: data.fromName || data.fromId };
+            
+            if (data.callMode) {
+                const modal = document.getElementById('incoming-call-modal');
+                document.getElementById('inc-call-pic').src = picUrl(senderObj);
+                document.getElementById('inc-call-name').innerText = senderObj.name;
+                document.getElementById('inc-call-type').innerText = data.callMode === 'video' ? "📹 व्हिडिओ कॉल येत आहे..." : "📞 ऑडिओ कॉल येत आहे...";
+                modal.style.display = 'flex';
+
+                document.getElementById('inc-accept-btn').onclick = function() {
+                    modal.style.display = 'none';
+                    openChat(senderObj);
+                    startCall(data.callMode);
+                };
+                document.getElementById('inc-reject-btn').onclick = function() {
+                    modal.style.display = 'none';
+                    db.collection('calls').doc([me.id, senderObj.id].sort().join("_")).delete().catch(function(){});
+                };
+            } else {
+                const isChatOpen = (document.getElementById('s3').style.display === 'block' && friend && friend.id === data.fromId);
+                if (!isChatOpen) showIncomingToast(senderObj, data.text);
             }
         }
     });
@@ -121,7 +138,7 @@ function openChat(u) {
     chatUnsub = db.collection("chats").doc(cid).collection("messages").onSnapshot(function(snap) {
         const box = document.getElementById('msgs');
         box.innerHTML = "";
-        let list = [];
+        let list = new Array();
         snap.forEach(function(d) { list.push(d.data()); });
         list.sort(function(a, b) { return (a.ts || 0) - (b.ts || 0); });
 
@@ -155,7 +172,7 @@ function sendTxt(imgData) {
 
     document.getElementById('emoji-box').style.display = 'none';
     const cid = [me.id, friend.id].sort().join("_");
-    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const nowTime = new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
     db.collection("chats").doc(cid).collection("messages").add({
         s: me.id,
@@ -168,6 +185,7 @@ function sendTxt(imgData) {
     db.collection("alerts").doc(friend.id).set({
         fromId: me.id,
         fromName: me.name,
+        callMode: "",
         text: imgData ? "📷 फोटो पाठवला आहे" : textVal,
         time: Date.now()
     });
@@ -176,7 +194,7 @@ function sendTxt(imgData) {
 
 function sendPic() {
     const inp = document.getElementById('chat-pic');
-    const f = inp.files[0];
+    const f = inp.files.item(0);
     if (!f) return;
     const r = new FileReader();
     r.onload = function(e) {
@@ -223,7 +241,7 @@ async function startCall(mode) {
     pc = new RTCPeerConnection(servers);
     localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
     pc.ontrack = (e) => {
-        document.getElementById('remote-video').srcObject = e.streams[0];
+        document.getElementById('remote-video').srcObject = e.streams.item(0);
         document.getElementById('call-status').innerText = isVideo ? "🟢 व्हिडिओ कॉल सुरू आहे" : "🟢 ऑडिओ कॉल सुरू आहे";
     };
 
@@ -235,7 +253,11 @@ async function startCall(mode) {
     if (!docSnap.exists || !docSnap.data().offer) {
         document.getElementById('call-status').innerText = isVideo ? "🔔 व्हिडिओ कॉल लावला आहे..." : "🔔 ऑडिओ कॉल लावला आहे...";
         db.collection("alerts").doc(friend.id).set({
-            fromId: me.id, fromName: me.name, text: isVideo ? "📹 तुम्हाला व्हिडिओ कॉल करत आहे..." : "📞 तुम्हाला ऑडिओ कॉल करत आहे...", time: Date.now()
+            fromId: me.id,
+            fromName: me.name,
+            callMode: mode,
+            text: isVideo ? "📹 व्हिडिओ कॉल करत आहे..." : "📞 ऑडिओ कॉल करत आहे...",
+            time: Date.now()
         });
         pc.onicecandidate = (e) => { if (e.candidate) offerCand.add(e.candidate.toJSON()); };
         const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
