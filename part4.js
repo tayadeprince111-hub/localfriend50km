@@ -1,7 +1,17 @@
 function proceedToCall() {
     document.getElementById('s-view-profile').style.display = 'none';
     openChat(viewedUser);
-    videoCall();
+    startCall('video');
+}
+
+function proceedToAudioCall() {
+    document.getElementById('s-view-profile').style.display = 'none';
+    openChat(viewedUser);
+    startCall('audio');
+}
+
+function videoCall() {
+    startCall('video');
 }
 
 function blockFromProfile() {
@@ -43,6 +53,43 @@ function renderBlocked() {
     });
 }
 
+// नवीन मेसेज आल्यावर पॉप-अप दाखवणे (Toast Notification)
+let toastTimer = null;
+function showIncomingToast(senderUser, msgPreview) {
+    const toast = document.getElementById('msg-toast');
+    if (!toast) return;
+    document.getElementById('toast-sender').innerText = "💬 " + senderUser.name + " (@" + senderUser.id + ")";
+    document.getElementById('toast-text').innerText = msgPreview;
+    toast.style.display = 'flex';
+    toast.onclick = function() {
+        toast.style.display = 'none';
+        openChat(senderUser);
+    };
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function() { toast.style.display = 'none'; }, 5000);
+}
+
+// इतर युजर्सचे नवीन मेसेज ऐकणे
+let msgListenerStarted = false;
+function listenAllIncomingMessages() {
+    if (msgListenerStarted || !me) return;
+    msgListenerStarted = true;
+    const startTime = Date.now();
+
+    db.collection("alerts").doc(me.id).onSnapshot(function(doc) {
+        if (!doc.exists) return;
+        const data = doc.data();
+        if (data && data.time && data.time > startTime && data.fromId !== me.id) {
+            const isChatOpen = (document.getElementById('s3').style.display === 'block' && friend && friend.id === data.fromId);
+            if (!isChatOpen) {
+                const senderObj = all.find(function(u) { return u.id === data.fromId; }) || { id: data.fromId, name: data.fromName || data.fromId };
+                showIncomingToast(senderObj, data.text);
+            }
+        }
+    });
+}
+let chatUnsub = null;
+
 function openChat(u) {
     friend = u;
     document.getElementById('s2').style.display = 'none';
@@ -50,8 +97,10 @@ function openChat(u) {
     document.getElementById('f-name').innerText = u.name;
     document.getElementById('f-id').innerText = "@" + u.id;
     document.getElementById('f-pic').src = picUrl(u);
+    
+    if (chatUnsub) chatUnsub();
     const cid = [me.id, u.id].sort().join("_");
-    db.collection("chats").doc(cid).collection("messages").orderBy("t").onSnapshot(function(snap) {
+    chatUnsub = db.collection("chats").doc(cid).collection("messages").orderBy("t").onSnapshot(function(snap) {
         const box = document.getElementById('msgs');
         box.innerHTML = "";
         snap.forEach(function(d) {
@@ -72,10 +121,18 @@ function openChat(u) {
 
 function sendTxt(imgData) {
     const inp = document.getElementById('txt');
-    if (!inp.value.trim() && !imgData) return;
+    const textVal = inp.value.trim();
+    if (!textVal && !imgData) return;
     const cid = [me.id, friend.id].sort().join("_");
     db.collection("chats").doc(cid).collection("messages").add({
-        s: me.id, txt: inp.value, img: imgData || "", t: firebase.firestore.FieldValue.serverTimestamp()
+        s: me.id, txt: textVal, img: imgData || "", t: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    // समोरच्या युजरला Notification Popup पाठवणे
+    db.collection("alerts").doc(friend.id).set({
+        fromId: me.id,
+        fromName: me.name,
+        text: imgData ? "📷 फोटो पाठवला आहे" : textVal,
+        time: Date.now()
     });
     inp.value = "";
 }
@@ -102,26 +159,52 @@ function sendPic() {
 let pc = null, localStream = null, callUnsub = null;
 const servers = { iceServers: [{ urls: "stun:stun.l.google" + ".com:19302" }] };
 
-async function videoCall() {
+async function startCall(mode) {
+    const isVideo = (mode === 'video');
     const room = [me.id, friend.id].sort().join("_");
     document.getElementById('call-box').style.display = 'block';
-    document.getElementById('call-status').innerText = "📹 कॅमेरा चालू होत आहे...";
+    document.getElementById('call-status').innerText = isVideo ? "📹 व्हिडिओ कॉल जोडत आहे..." : "📞 ऑडिओ कॉल जोडत आहे...";
+
+    // ऑडिओ vs व्हिडिओ UI सेट करणे
+    document.getElementById('remote-video').style.display = isVideo ? 'block' : 'none';
+    document.getElementById('local-video').style.display = isVideo ? 'block' : 'none';
+    const audioUi = document.getElementById('audio-only-ui');
+    audioUi.style.display = isVideo ? 'none' : 'flex';
+    if (!isVideo) {
+        document.getElementById('audio-call-avatar').src = picUrl(friend);
+        document.getElementById('audio-call-name').innerText = friend.name;
+    }
+
     try {
-        localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        document.getElementById('local-video').srcObject = localStream;
-    } catch (e) { alert("कृपया Camera आणि Microphone ला Allow करा!"); endVideoCall(); return; }
+        localStream = await navigator.mediaDevices.getUserMedia({ video: isVideo, audio: true });
+        if (isVideo) document.getElementById('local-video').srcObject = localStream;
+    } catch (e) {
+        alert("कृपया Microphone (आणि Camera) ला Allow करा!");
+        endVideoCall();
+        return;
+    }
+
     pc = new RTCPeerConnection(servers);
     localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
     pc.ontrack = (e) => {
         document.getElementById('remote-video').srcObject = e.streams.item(0);
-        document.getElementById('call-status').innerText = "🟢 व्हिडिओ कॉल सुरू आहे";
+        document.getElementById('call-status').innerText = isVideo ? "🟢 व्हिडिओ कॉल सुरू आहे" : "🟢 ऑडिओ कॉल सुरू आहे";
     };
+
     const callDoc = db.collection('calls').doc(room);
     const offerCand = callDoc.collection('offerCandidates');
     const ansCand = callDoc.collection('answerCandidates');
     const docSnap = await callDoc.get();
+
     if (!docSnap.exists || !docSnap.data().offer) {
-        document.getElementById('call-status').innerText = "🔔 कॉल लावला आहे...";
+        document.getElementById('call-status').innerText = isVideo ? "🔔 व्हिडिओ कॉल लावला आहे..." : "🔔 ऑडिओ कॉल लावला आहे...";
+        // समोरच्याला कॉलचा पॉप-अप पाठवणे
+        db.collection("alerts").doc(friend.id).set({
+            fromId: me.id,
+            fromName: me.name,
+            text: isVideo ? "📹 तुम्हाला व्हिडिओ कॉल करत आहे..." : "📞 तुम्हाला ऑडिओ कॉल करत आहे...",
+            time: Date.now()
+        });
         pc.onicecandidate = (e) => { if (e.candidate) offerCand.add(e.candidate.toJSON()); };
         const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
         await callDoc.set({ offer: { sdp: offer.sdp, type: offer.type } });
@@ -148,6 +231,7 @@ async function endVideoCall() {
 }
 
 function goBack() {
+    if (chatUnsub) { chatUnsub(); chatUnsub = null; }
     document.getElementById('s3').style.display = 'none';
     document.getElementById('s2').style.display = 'block';
 }
