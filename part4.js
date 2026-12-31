@@ -217,9 +217,18 @@ const servers = {
     iceServers: [
         { urls: "stun:stun.l.google" + ".com:19302" },
         { urls: "stun:stun1.l.google" + ".com:19302" },
-        { urls: "stun:stun2.l.google" + ".com:19302" },
-        { urls: "stun:stun.services.mozilla" + ".com" }
-    ]
+        {
+            urls: "turn:a.relay.metered" + ".ca:80",
+            username: "e8dd65b92f6dde540328311b",
+            credential: "uWdWNmkhvyqTEAcO"
+        },
+        {
+            urls: "turn:a.relay.metered" + ".ca:443",
+            username: "e8dd65b92f6dde540328311b",
+            credential: "uWdWNmkhvyqTEAcO"
+        }
+    ],
+    iceCandidatePoolSize: 10
 };
 
 async function setupMediaAndPeer(isVideo) {
@@ -271,8 +280,13 @@ async function setupMediaAndPeer(isVideo) {
     };
 
     pc.oniceconnectionstatechange = function() {
-        if (pc && (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed')) {
+        if (!pc) return;
+        if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
             document.getElementById('call-status').innerText = isVideo ? "🟢 व्हिडिओ आणि आवाज सुरू आहे" : "🟢 ऑडिओ कॉल सुरू आहे";
+        } else if (pc.iceConnectionState === 'checking') {
+            document.getElementById('call-status').innerText = "🔄 नेटवर्क जोडत आहे...";
+        } else if (pc.iceConnectionState === 'failed') {
+            document.getElementById('call-status').innerText = "⚠️ कनेक्शन तुटले, पुन्हा कॉल करा";
         }
     };
     return true;
@@ -379,8 +393,3 @@ async function endVideoCall() {
 }
 
 function goBack() {
-    if (chatUnsub) { chatUnsub(); chatUnsub = null; }
-    document.getElementById('emoji-box').style.display = 'none';
-    document.getElementById('s3').style.display = 'none';
-    document.getElementById('s2').style.display = 'block';
-}
