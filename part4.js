@@ -20,20 +20,20 @@ function blockFromProfile() {
 
 function blockNow() {
     if (!confirm(friend.name + " ला ब्लॉक करायचे?")) return;
-    const b = me.blocked || new Array();
+    const b = me.blocked || [];
     b.push(friend.id);
     db.collection("users").doc(me.id).update({ blocked: b }).then(goBack);
 }
 
 function unblock(id) {
-    const b = (me.blocked || new Array()).filter(function(x) { return x !== id; });
+    const b = (me.blocked || []).filter(function(x) { return x !== id; });
     db.collection("users").doc(me.id).update({ blocked: b });
 }
 
 function renderBlocked() {
     const box = document.getElementById('blk-box');
     box.innerHTML = "";
-    const b = me.blocked || new Array();
+    const b = me.blocked || [];
     if (b.length === 0) { box.innerHTML = "कोणीही ब्लॉक नाही"; return; }
     b.forEach(function(id) {
         const row = document.createElement('div');
@@ -55,15 +55,12 @@ const emojiList = ["😀","😂","😍","🥰","😘","😎","🥳","🤩","😇
 
 function toggleEmojiPicker() {
     const box = document.getElementById('emoji-box');
-    if (box.style.display === 'flex') {
-        box.style.display = 'none';
-        return;
-    }
+    if (box.style.display === 'flex') { box.style.display = 'none'; return; }
     box.innerHTML = "";
     emojiList.forEach(function(em) {
         const btn = document.createElement('span');
         btn.textContent = em;
-        btn.style.cssText = "font-size:22px; cursor:pointer; padding:4px; border-radius:6px;";
+        btn.style.cssText = "font-size:22px; cursor:pointer; padding:4px;";
         btn.onclick = function() {
             const inp = document.getElementById('txt');
             inp.value += em;
@@ -120,18 +117,29 @@ function openChat(u) {
     
     if (chatUnsub) chatUnsub();
     const cid = [me.id, u.id].sort().join("_");
-    chatUnsub = db.collection("chats").doc(cid).collection("messages").orderBy("t").onSnapshot(function(snap) {
+    
+    chatUnsub = db.collection("chats").doc(cid).collection("messages").onSnapshot(function(snap) {
         const box = document.getElementById('msgs');
         box.innerHTML = "";
-        snap.forEach(function(d) {
-            const m = d.data();
+        let list = [];
+        snap.forEach(function(d) { list.push(d.data()); });
+        list.sort(function(a, b) { return (a.ts || 0) - (b.ts || 0); });
+
+        list.forEach(function(m) {
             const div = document.createElement('div');
             div.className = "m " + (m.s === me.id ? "me" : "other");
-            if (m.img) { const im = document.createElement('img'); im.src = m.img; div.appendChild(im); }
-            else { const p = document.createElement('span'); p.textContent = m.txt; div.appendChild(p); }
+            if (m.img) {
+                const im = document.createElement('img');
+                im.src = m.img;
+                div.appendChild(im);
+            } else {
+                const p = document.createElement('span');
+                p.textContent = m.txt;
+                div.appendChild(p);
+            }
             const tm = document.createElement('span');
             tm.className = 'msg-time';
-            tm.textContent = m.t ? m.t.toDate().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : "आत्ताच";
+            tm.textContent = m.timeStr || "आत्ताच";
             div.appendChild(tm);
             box.appendChild(div);
         });
@@ -143,20 +151,32 @@ function sendTxt(imgData) {
     const inp = document.getElementById('txt');
     const textVal = inp.value.trim();
     if (!textVal && !imgData) return;
+    if (!me || !friend) { alert("कृपया पुन्हा लॉगिन करा!"); return; }
+
     document.getElementById('emoji-box').style.display = 'none';
     const cid = [me.id, friend.id].sort().join("_");
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
     db.collection("chats").doc(cid).collection("messages").add({
-        s: me.id, txt: textVal, img: imgData || "", t: firebase.firestore.FieldValue.serverTimestamp()
+        s: me.id,
+        txt: textVal,
+        img: imgData || "",
+        ts: Date.now(),
+        timeStr: nowTime
     });
+
     db.collection("alerts").doc(friend.id).set({
-        fromId: me.id, fromName: me.name, text: imgData ? "📷 फोटो पाठवला आहे" : textVal, time: Date.now()
+        fromId: me.id,
+        fromName: me.name,
+        text: imgData ? "📷 फोटो पाठवला आहे" : textVal,
+        time: Date.now()
     });
     inp.value = "";
 }
 
 function sendPic() {
     const inp = document.getElementById('chat-pic');
-    const f = inp.files.item(0);
+    const f = inp.files[0];
     if (!f) return;
     const r = new FileReader();
     r.onload = function(e) {
@@ -203,7 +223,7 @@ async function startCall(mode) {
     pc = new RTCPeerConnection(servers);
     localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
     pc.ontrack = (e) => {
-        document.getElementById('remote-video').srcObject = e.streams.item(0);
+        document.getElementById('remote-video').srcObject = e.streams[0];
         document.getElementById('call-status').innerText = isVideo ? "🟢 व्हिडिओ कॉल सुरू आहे" : "🟢 ऑडिओ कॉल सुरू आहे";
     };
 
