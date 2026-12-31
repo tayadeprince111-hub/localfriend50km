@@ -10,7 +10,9 @@ function proceedToAudioCall() {
     startCall('audio');
 }
 
-function videoCall() { startCall('video'); }
+function videoCall() {
+    startCall('video');
+}
 
 function blockFromProfile() {
     friend = viewedUser;
@@ -34,7 +36,10 @@ function renderBlocked() {
     const box = document.getElementById('blk-box');
     box.innerHTML = "";
     const b = me.blocked || new Array();
-    if (b.length === 0) { box.innerHTML = "कोणीही ब्लॉक नाही"; return; }
+    if (b.length === 0) {
+        box.innerHTML = "कोणीही ब्लॉक नाही";
+        return;
+    }
     b.forEach(function(id) {
         const row = document.createElement('div');
         row.className = 'row';
@@ -46,7 +51,8 @@ function renderBlocked() {
         btn.textContent = "अनब्लॉक";
         btn.style.cssText = "padding:4px 10px; font-size:12px; background:#16a34a;";
         btn.onclick = function() { unblock(id); };
-        row.appendChild(span); row.appendChild(btn);
+        row.appendChild(span);
+        row.appendChild(btn);
         box.appendChild(row);
     });
 }
@@ -55,7 +61,10 @@ const emojiList = ["😀","😂","😍","🥰","😘","😎","🥳","🤩","😇
 
 function toggleEmojiPicker() {
     const box = document.getElementById('emoji-box');
-    if (box.style.display === 'flex') { box.style.display = 'none'; return; }
+    if (box.style.display === 'flex') {
+        box.style.display = 'none';
+        return;
+    }
     box.innerHTML = "";
     emojiList.forEach(function(em) {
         const btn = document.createElement('span');
@@ -97,7 +106,6 @@ function listenAllIncomingMessages() {
         const data = doc.data();
         if (data && data.time && data.time > startTime && data.fromId !== me.id) {
             const senderObj = all.find(function(u) { return u.id === data.fromId; }) || { id: data.fromId, name: data.fromName || data.fromId };
-            
             if (data.callMode) {
                 const modal = document.getElementById('incoming-call-modal');
                 document.getElementById('inc-call-pic').src = picUrl(senderObj);
@@ -211,7 +219,6 @@ function sendPic() {
     };
     r.readAsDataURL(f);
 }
-
 let pc = null, localStream = null, remoteStreamObj = null, callUnsub = null, candUnsub = null;
 const servers = {
     iceServers: [
@@ -393,3 +400,8 @@ async function endVideoCall() {
 }
 
 function goBack() {
+    if (chatUnsub) { chatUnsub(); chatUnsub = null; }
+    document.getElementById('emoji-box').style.display = 'none';
+    document.getElementById('s3').style.display = 'none';
+    document.getElementById('s2').style.display = 'block';
+}
