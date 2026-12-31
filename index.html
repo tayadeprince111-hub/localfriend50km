@@ -21,6 +21,16 @@
     <span style="font-size:12px; background:rgba(255,255,255,0.2); padding:4px 8px; border-radius:8px;">उघडा</span>
 </div>
 
+<div id="incoming-call-modal" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.88); z-index:3000; flex-direction:column; align-items:center; justify-content:center; color:#fff; text-align:center;">
+    <img id="inc-call-pic" style="width:110px; height:110px; border-radius:50%; border:4px solid #22c55e; object-fit:cover; margin-bottom:15px;">
+    <h2 id="inc-call-name" style="margin:0;">नाव</h2>
+    <p id="inc-call-type" style="color:#38bdf8; font-size:16px; margin:8px 0 25px;">📹 व्हिडिओ कॉल येत आहे...</p>
+    <div style="display:flex; gap:25px;">
+        <button id="inc-accept-btn" style="background:#16a34a; padding:14px 24px; border-radius:30px; font-size:16px; width:auto;">🟢 उचला</button>
+        <button id="inc-reject-btn" style="background:#dc2626; padding:14px 24px; border-radius:30px; font-size:16px; width:auto;">🔴 कट करा</button>
+    </div>
+</div>
+
 <div id="s1" class="app-wrap">
     <div class="brand-banner">
         <div class="logo-circle">💬</div>
