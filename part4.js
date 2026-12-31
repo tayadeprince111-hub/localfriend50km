@@ -180,8 +180,6 @@ function sendTxt(imgData) {
         img: imgData || "",
         ts: Date.now(),
         timeStr: nowTime
-    }).catch(function(err) {
-        alert("मेसेज/फोटो पाठवताना त्रुटी आली: " + err.message);
     });
 
     db.collection("alerts").doc(friend.id).set({
@@ -196,17 +194,17 @@ function sendTxt(imgData) {
 
 function sendPic() {
     const inp = document.getElementById('chat-pic');
-    const f = inp.files[0];
+    const f = inp.files.item(0);
     if (!f) return;
     const r = new FileReader();
     r.onload = function(e) {
         const img = new Image();
         img.onload = function() {
             const c = document.createElement('canvas');
-            const w = 320, h = img.height * (w / img.width);
+            const w = 300, h = img.height * (w / img.width);
             c.width = w; c.height = h;
             c.getContext('2d').drawImage(img, 0, 0, w, h);
-            sendTxt(c.toDataURL('image/jpeg', 0.55));
+            sendTxt(c.toDataURL('image/jpeg', 0.5));
             inp.value = "";
         };
         img.src = e.target.result;
@@ -214,21 +212,13 @@ function sendPic() {
     r.readAsDataURL(f);
 }
 
-let pc = null, localStream = null, callUnsub = null, candUnsub = null;
+let pc = null, localStream = null, remoteStreamObj = null, callUnsub = null, candUnsub = null;
 const servers = {
     iceServers: [
         { urls: "stun:stun.l.google" + ".com:19302" },
         { urls: "stun:stun1.l.google" + ".com:19302" },
-        {
-            urls: "turn:openrelay.metered" + ".ca:80",
-            username: "openrelayproject",
-            credential: "openrelayproject"
-        },
-        {
-            urls: "turn:openrelay.metered" + ".ca:443",
-            username: "openrelayproject",
-            credential: "openrelayproject"
-        }
+        { urls: "stun:stun2.l.google" + ".com:19302" },
+        { urls: "stun:stun.services.mozilla" + ".com" }
     ]
 };
 
@@ -236,10 +226,10 @@ async function setupMediaAndPeer(isVideo) {
     document.getElementById('call-box').style.display = 'block';
     const remoteVid = document.getElementById('remote-video');
     const localVid = document.getElementById('local-video');
+    const remoteAud = document.getElementById('remote-audio');
+
     remoteVid.style.display = isVideo ? 'block' : 'none';
     localVid.style.display = isVideo ? 'block' : 'none';
-    remoteVid.muted = false;
-    remoteVid.volume = 1.0;
 
     const audioUi = document.getElementById('audio-only-ui');
     audioUi.style.display = isVideo ? 'none' : 'flex';
@@ -261,25 +251,38 @@ async function setupMediaAndPeer(isVideo) {
     }
 
     pc = new RTCPeerConnection(servers);
-    localStream.getTracks().forEach(function(t) { pc.addTrack(t, localStream); });
+    remoteStreamObj = new MediaStream();
 
-    pc.ontrack = function(e) {
-        if (e.streams && e.streams[0]) {
-            remoteVid.srcObject = e.streams[0];
+    localStream.getTracks().forEach(function(track) {
+        pc.addTrack(track, localStream);
+    });
+
+    pc.ontrack = function(event) {
+        remoteStreamObj.addTrack(event.track);
+        if (isVideo) {
+            remoteVid.srcObject = remoteStreamObj;
             remoteVid.play().catch(function(){});
+        }
+        if (remoteAud) {
+            remoteAud.srcObject = remoteStreamObj;
+            remoteAud.play().catch(function(){});
+        }
+        document.getElementById('call-status').innerText = isVideo ? "🟢 व्हिडिओ आणि आवाज सुरू आहे" : "🟢 ऑडिओ कॉल सुरू आहे";
+    };
+
+    pc.oniceconnectionstatechange = function() {
+        if (pc && (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed')) {
             document.getElementById('call-status').innerText = isVideo ? "🟢 व्हिडिओ आणि आवाज सुरू आहे" : "🟢 ऑडिओ कॉल सुरू आहे";
         }
     };
     return true;
 }
 
-// १. कॉल लावणारा (Caller)
 async function startCall(mode) {
     const isVideo = (mode === 'video');
     const room = [me.id, friend.id].sort().join("_");
     const callDoc = db.collection('calls').doc(room);
 
-    // जुना अर्धवट कॉल साफ करणे
     await callDoc.delete().catch(function(){});
 
     const ok = await setupMediaAndPeer(isVideo);
@@ -327,7 +330,6 @@ async function startCall(mode) {
     });
 }
 
-// २. कॉल उचलणारा (Receiver)
 async function answerIncomingCall(mode) {
     const isVideo = (mode === 'video');
     const room = [me.id, friend.id].sort().join("_");
@@ -372,6 +374,7 @@ async function endVideoCall() {
     if (me && friend) await db.collection('calls').doc([me.id, friend.id].sort().join("_")).delete().catch(function(){});
     document.getElementById('remote-video').srcObject = null;
     document.getElementById('local-video').srcObject = null;
+    if (document.getElementById('remote-audio')) document.getElementById('remote-audio').srcObject = null;
     document.getElementById('call-box').style.display = 'none';
 }
 
