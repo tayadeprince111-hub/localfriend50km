@@ -26,7 +26,11 @@ function watchUsers() {
             all.push(u);
             if (u.id === me.id) me = u;
         });
-        updateMyProfileUI(); renderList(); renderBlocked(); renderNotifications();
+        updateMyProfileUI();
+        renderList();
+        renderBlocked();
+        renderNotifications();
+        if (typeof listenAllIncomingMessages === 'function') listenAllIncomingMessages();
         if (viewedUser && document.getElementById('s-view-profile').style.display === 'block') {
             const updatedV = all.find(function(x) { return x.id === viewedUser.id; });
             if (updatedV) viewUserProfile(updatedV);
@@ -107,7 +111,8 @@ function renderFriendPhotoGrid(u) {
 
 function likePostItem(u, idx) {
     const posts = u.posts || new Array();
-    if (!posts.item) posts[idx].likes = posts[idx].likes || new Array();
+    if (!posts[idx]) return;
+    if (!posts[idx].likes) posts[idx].likes = new Array();
     if (!posts[idx].likes.includes(me.id)) {
         posts[idx].likes.push(me.id);
         db.collection("users").doc(u.id).update({ posts: posts });
@@ -172,4 +177,3 @@ function renderNotifications() {
 
 function clearNotifications() { db.collection("users").doc(me.id).update({ notifs: new Array(), hasNewNotif: false }); }
 function closeProfileView() { document.getElementById('s-view-profile').style.display = 'none'; document.getElementById('s2').style.display = 'block'; }
-function proceedToChat() { document.getElementById('s-view-profile').style.display = 'none'; openChat(viewedUser); }
