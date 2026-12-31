@@ -16,7 +16,6 @@
 </head>
 <body>
 
-<!-- नवीन मेसेजसाठी Notification Popup बॅनर -->
 <div id="msg-toast" style="display:none; position:fixed; top:12px; left:50%; transform:translateX(-50%); width:92%; max-width:420px; background:linear-gradient(90deg, #1e3a8a, #2563eb); color:#fff; padding:12px 16px; border-radius:14px; box-shadow:0 8px 25px rgba(0,0,0,0.6); z-index:2000; border:1px solid #60a5fa; cursor:pointer; justify-content:space-between; align-items:center;">
     <div>
         <b id="toast-sender" style="font-size:14px; color:#93c5fd;">नवीन मेसेज</b><br>
@@ -209,15 +208,19 @@
         </div>
     </div>
     <div id="msgs" class="chat-area"></div>
+
+    <!-- WhatsApp/Instagram स्टाईल Emoji Picker बॉक्स -->
+    <div id="emoji-box" style="display:none; background:#1e293b; border:1px solid #334155; border-radius:12px; padding:8px; margin-bottom:6px; max-height:130px; overflow-y:auto; flex-wrap:wrap; gap:6px; justify-content:center;"></div>
+
     <div class="chat-footer">
         <input type="file" id="chat-pic" accept="image/*" style="display:none;" onchange="sendPic()">
-        <button class="icon-btn" onclick="document.getElementById('chat-pic').click()">📷</button>
+        <button class="icon-btn" onclick="document.getElementById('chat-pic').click()" title="फोटो पाठवा">📷</button>
+        <button class="icon-btn" onclick="toggleEmojiPicker()" title="इमोजी निवडा">😊</button>
         <input type="text" id="txt" placeholder="मेसेज लिहा..." onkeypress="if(event.key==='Enter') sendTxt()">
         <button class="send-btn" onclick="sendTxt()">➤</button>
     </div>
 </div>
 
-<!-- ऑडिओ आणि व्हिडिओ कॉल स्क्रीन -->
 <div id="call-box">
     <div class="call-header">
         <button onclick="endVideoCall()" class="icon-btn">⬅ चॅट</button>
@@ -225,20 +228,8 @@
         <button onclick="endVideoCall()" class="danger-btn" style="width:auto; padding:6px 12px; margin:0;">❌ बंद करा</button>
     </div>
     <div class="video-stage">
-        <!-- ऑडिओ कॉल चालू असताना दिसणारा प्रोफाइल फोटो -->
         <div id="audio-only-ui" style="display:none; flex-direction:column; align-items:center; justify-content:center; height:100%; color:#fff;">
             <img id="audio-call-avatar" style="width:120px; height:120px; border-radius:50%; border:4px solid #38bdf8; object-fit:cover; margin-bottom:15px;">
             <h2 id="audio-call-name" style="margin:0;">नाव</h2>
             <p style="color:#38bdf8; margin-top:6px;">📞 ऑडिओ कॉल सुरू आहे...</p>
         </div>
-        <video id="remote-video" autoplay playsinline></video>
-        <video id="local-video" autoplay muted playsinline></video>
-    </div>
-</div>
-
-<script src="part1.js"></script>
-<script src="part2.js"></script>
-<script src="part3.js"></script>
-<script src="part4.js"></script>
-</body>
-</html>
