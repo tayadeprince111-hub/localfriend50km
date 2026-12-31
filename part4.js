@@ -10,9 +10,7 @@ function proceedToAudioCall() {
     startCall('audio');
 }
 
-function videoCall() {
-    startCall('video');
-}
+function videoCall() { startCall('video'); }
 
 function blockFromProfile() {
     friend = viewedUser;
@@ -53,7 +51,29 @@ function renderBlocked() {
     });
 }
 
-// नवीन मेसेज आल्यावर पॉप-अप दाखवणे (Toast Notification)
+const emojiList = ["😀","😂","😍","🥰","😘","😎","🥳","🤩","😇","🥺","😭","😡","👍","👎","🙏","❤️","💔","🔥","✨","🎉","🌹","🤝","👌","✌️","🤗","🤔","😴","🤣","😊","🙌"];
+
+function toggleEmojiPicker() {
+    const box = document.getElementById('emoji-box');
+    if (box.style.display === 'flex') {
+        box.style.display = 'none';
+        return;
+    }
+    box.innerHTML = "";
+    emojiList.forEach(function(em) {
+        const btn = document.createElement('span');
+        btn.textContent = em;
+        btn.style.cssText = "font-size:22px; cursor:pointer; padding:4px; border-radius:6px;";
+        btn.onclick = function() {
+            const inp = document.getElementById('txt');
+            inp.value += em;
+            inp.focus();
+        };
+        box.appendChild(btn);
+    });
+    box.style.display = 'flex';
+}
+
 let toastTimer = null;
 function showIncomingToast(senderUser, msgPreview) {
     const toast = document.getElementById('msg-toast');
@@ -69,7 +89,6 @@ function showIncomingToast(senderUser, msgPreview) {
     toastTimer = setTimeout(function() { toast.style.display = 'none'; }, 5000);
 }
 
-// इतर युजर्सचे नवीन मेसेज ऐकणे
 let msgListenerStarted = false;
 function listenAllIncomingMessages() {
     if (msgListenerStarted || !me) return;
@@ -94,6 +113,7 @@ function openChat(u) {
     friend = u;
     document.getElementById('s2').style.display = 'none';
     document.getElementById('s3').style.display = 'block';
+    document.getElementById('emoji-box').style.display = 'none';
     document.getElementById('f-name').innerText = u.name;
     document.getElementById('f-id').innerText = "@" + u.id;
     document.getElementById('f-pic').src = picUrl(u);
@@ -123,16 +143,13 @@ function sendTxt(imgData) {
     const inp = document.getElementById('txt');
     const textVal = inp.value.trim();
     if (!textVal && !imgData) return;
+    document.getElementById('emoji-box').style.display = 'none';
     const cid = [me.id, friend.id].sort().join("_");
     db.collection("chats").doc(cid).collection("messages").add({
         s: me.id, txt: textVal, img: imgData || "", t: firebase.firestore.FieldValue.serverTimestamp()
     });
-    // समोरच्या युजरला Notification Popup पाठवणे
     db.collection("alerts").doc(friend.id).set({
-        fromId: me.id,
-        fromName: me.name,
-        text: imgData ? "📷 फोटो पाठवला आहे" : textVal,
-        time: Date.now()
+        fromId: me.id, fromName: me.name, text: imgData ? "📷 फोटो पाठवला आहे" : textVal, time: Date.now()
     });
     inp.value = "";
 }
@@ -165,7 +182,6 @@ async function startCall(mode) {
     document.getElementById('call-box').style.display = 'block';
     document.getElementById('call-status').innerText = isVideo ? "📹 व्हिडिओ कॉल जोडत आहे..." : "📞 ऑडिओ कॉल जोडत आहे...";
 
-    // ऑडिओ vs व्हिडिओ UI सेट करणे
     document.getElementById('remote-video').style.display = isVideo ? 'block' : 'none';
     document.getElementById('local-video').style.display = isVideo ? 'block' : 'none';
     const audioUi = document.getElementById('audio-only-ui');
@@ -198,12 +214,8 @@ async function startCall(mode) {
 
     if (!docSnap.exists || !docSnap.data().offer) {
         document.getElementById('call-status').innerText = isVideo ? "🔔 व्हिडिओ कॉल लावला आहे..." : "🔔 ऑडिओ कॉल लावला आहे...";
-        // समोरच्याला कॉलचा पॉप-अप पाठवणे
         db.collection("alerts").doc(friend.id).set({
-            fromId: me.id,
-            fromName: me.name,
-            text: isVideo ? "📹 तुम्हाला व्हिडिओ कॉल करत आहे..." : "📞 तुम्हाला ऑडिओ कॉल करत आहे...",
-            time: Date.now()
+            fromId: me.id, fromName: me.name, text: isVideo ? "📹 तुम्हाला व्हिडिओ कॉल करत आहे..." : "📞 तुम्हाला ऑडिओ कॉल करत आहे...", time: Date.now()
         });
         pc.onicecandidate = (e) => { if (e.candidate) offerCand.add(e.candidate.toJSON()); };
         const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
@@ -232,6 +244,7 @@ async function endVideoCall() {
 
 function goBack() {
     if (chatUnsub) { chatUnsub(); chatUnsub = null; }
+    document.getElementById('emoji-box').style.display = 'none';
     document.getElementById('s3').style.display = 'none';
     document.getElementById('s2').style.display = 'block';
 }
