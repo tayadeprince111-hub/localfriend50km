@@ -108,7 +108,7 @@ function listenAllIncomingMessages() {
                 document.getElementById('inc-accept-btn').onclick = function() {
                     modal.style.display = 'none';
                     openChat(senderObj);
-                    startCall(data.callMode);
+                    answerIncomingCall(data.callMode);
                 };
                 document.getElementById('inc-reject-btn').onclick = function() {
                     modal.style.display = 'none';
@@ -180,6 +180,8 @@ function sendTxt(imgData) {
         img: imgData || "",
         ts: Date.now(),
         timeStr: nowTime
+    }).catch(function(err) {
+        alert("मेसेज/फोटो पाठवताना त्रुटी आली: " + err.message);
     });
 
     db.collection("alerts").doc(friend.id).set({
@@ -194,40 +196,44 @@ function sendTxt(imgData) {
 
 function sendPic() {
     const inp = document.getElementById('chat-pic');
-    const f = inp.files.at(0);
+    const f = inp.files[0];
     if (!f) return;
     const r = new FileReader();
     r.onload = function(e) {
         const img = new Image();
         img.onload = function() {
             const c = document.createElement('canvas');
-            const w = 400, h = img.height * (w / img.width);
+            const w = 320, h = img.height * (w / img.width);
             c.width = w; c.height = h;
             c.getContext('2d').drawImage(img, 0, 0, w, h);
-            sendTxt(c.toDataURL('image/jpeg', 0.6));
+            sendTxt(c.toDataURL('image/jpeg', 0.55));
+            inp.value = "";
         };
         img.src = e.target.result;
     };
     r.readAsDataURL(f);
 }
 
-let pc = null, localStream = null, callUnsub = null, pendingCandidates = new Array();
+let pc = null, localStream = null, callUnsub = null, candUnsub = null;
 const servers = {
     iceServers: [
         { urls: "stun:stun.l.google" + ".com:19302" },
         { urls: "stun:stun1.l.google" + ".com:19302" },
-        { urls: "stun:stun2.l.google" + ".com:19302" }
+        {
+            urls: "turn:openrelay.metered" + ".ca:80",
+            username: "openrelayproject",
+            credential: "openrelayproject"
+        },
+        {
+            urls: "turn:openrelay.metered" + ".ca:443",
+            username: "openrelayproject",
+            credential: "openrelayproject"
+        }
     ]
 };
 
-async function startCall(mode) {
-    const isVideo = (mode === 'video');
-    const room = [me.id, friend.id].sort().join("_");
-    pendingCandidates = new Array();
-
+async function setupMediaAndPeer(isVideo) {
     document.getElementById('call-box').style.display = 'block';
-    document.getElementById('call-status').innerText = isVideo ? "📹 कॅमेरा आणि माईक चालू होत आहे..." : "📞 माईक चालू होत आहे...";
-
     const remoteVid = document.getElementById('remote-video');
     const localVid = document.getElementById('local-video');
     remoteVid.style.display = isVideo ? 'block' : 'none';
@@ -249,83 +255,121 @@ async function startCall(mode) {
             localVid.play().catch(function(){});
         }
     } catch (e) {
-        alert("कृपया ब्राउझरमध्ये Microphone आणि Camera ला Allow करा!");
+        alert("कृपया ब्राउझरमध्ये Camera आणि Microphone ला Allow करा!");
         endVideoCall();
-        return;
+        return false;
     }
 
     pc = new RTCPeerConnection(servers);
-    localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+    localStream.getTracks().forEach(function(t) { pc.addTrack(t, localStream); });
 
-    pc.ontrack = (e) => {
-        const remoteStream = e.streams.at(0);
-        if (remoteStream) {
-            remoteVid.srcObject = remoteStream;
+    pc.ontrack = function(e) {
+        if (e.streams && e.streams[0]) {
+            remoteVid.srcObject = e.streams[0];
             remoteVid.play().catch(function(){});
-            document.getElementById('call-status').innerText = isVideo ? "🟢 व्हिडिओ व आवाज सुरू आहे" : "🟢 ऑडिओ कॉल सुरू आहे";
+            document.getElementById('call-status').innerText = isVideo ? "🟢 व्हिडिओ आणि आवाज सुरू आहे" : "🟢 ऑडिओ कॉल सुरू आहे";
         }
     };
+    return true;
+}
 
+// १. कॉल लावणारा (Caller)
+async function startCall(mode) {
+    const isVideo = (mode === 'video');
+    const room = [me.id, friend.id].sort().join("_");
     const callDoc = db.collection('calls').doc(room);
+
+    // जुना अर्धवट कॉल साफ करणे
+    await callDoc.delete().catch(function(){});
+
+    const ok = await setupMediaAndPeer(isVideo);
+    if (!ok) return;
+
+    document.getElementById('call-status').innerText = isVideo ? "🔔 व्हिडिओ कॉल लावला आहे..." : "🔔 ऑडिओ कॉल लावला आहे...";
     const offerCand = callDoc.collection('offerCandidates');
     const ansCand = callDoc.collection('answerCandidates');
-    const docSnap = await callDoc.get();
 
-    if (!docSnap.exists || !docSnap.data().offer) {
-        document.getElementById('call-status').innerText = isVideo ? "🔔 व्हिडिओ कॉल लावला आहे..." : "🔔 ऑडिओ कॉल लावला आहे...";
-        db.collection("alerts").doc(friend.id).set({
-            fromId: me.id,
-            fromName: me.name,
-            callMode: mode,
-            text: isVideo ? "📹 व्हिडिओ कॉल करत आहे..." : "📞 ऑडिओ कॉल करत आहे...",
-            time: Date.now()
-        });
-        pc.onicecandidate = (e) => { if (e.candidate) offerCand.add(e.candidate.toJSON()); };
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        await callDoc.set({ offer: { sdp: offer.sdp, type: offer.type } });
+    pc.onicecandidate = function(e) {
+        if (e.candidate) offerCand.add(e.candidate.toJSON());
+    };
 
-        callUnsub = callDoc.onSnapshot(async (s) => {
-            const d = s.data();
-            if (pc && !pc.currentRemoteDescription && d && d.answer) {
-                await pc.setRemoteDescription(new RTCSessionDescription(d.answer));
-                while (pendingCandidates.length > 0) {
-                    pc.addIceCandidate(pendingCandidates.shift()).catch(function(){});
-                }
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await callDoc.set({ offer: { sdp: offer.sdp, type: offer.type }, mode: mode, ts: Date.now() });
+
+    db.collection("alerts").doc(friend.id).set({
+        fromId: me.id,
+        fromName: me.name,
+        callMode: mode,
+        text: isVideo ? "📹 व्हिडिओ कॉल करत आहे..." : "📞 ऑडिओ कॉल करत आहे...",
+        time: Date.now()
+    });
+
+    let pending = new Array();
+    callUnsub = callDoc.onSnapshot(async function(s) {
+        const d = s.data();
+        if (pc && !pc.currentRemoteDescription && d && d.answer) {
+            await pc.setRemoteDescription(new RTCSessionDescription(d.answer));
+            while (pending.length > 0) {
+                pc.addIceCandidate(pending.shift()).catch(function(){});
+            }
+        }
+    });
+
+    candUnsub = ansCand.onSnapshot(function(s) {
+        s.docChanges().forEach(function(c) {
+            if (c.type === 'added' && pc) {
+                const cand = new RTCIceCandidate(c.doc.data());
+                if (pc.remoteDescription) pc.addIceCandidate(cand).catch(function(){});
+                else pending.push(cand);
             }
         });
-        ansCand.onSnapshot((s) => {
-            s.docChanges().forEach((c) => {
-                if (c.type === 'added' && pc) {
-                    const cand = new RTCIceCandidate(c.doc.data());
-                    if (pc.remoteDescription) pc.addIceCandidate(cand).catch(function(){});
-                    else pendingCandidates.push(cand);
-                }
-            });
-        });
-    } else {
-        document.getElementById('call-status').innerText = "🟢 कॉल जोडला जात आहे...";
-        pc.onicecandidate = (e) => { if (e.candidate) ansCand.add(e.candidate.toJSON()); };
-        await pc.setRemoteDescription(new RTCSessionDescription(docSnap.data().offer));
-        const ans = await pc.createAnswer();
-        await pc.setLocalDescription(ans);
-        await callDoc.update({ answer: { type: ans.type, sdp: ans.sdp } });
+    });
+}
 
-        offerCand.onSnapshot((s) => {
-            s.docChanges().forEach((c) => {
-                if (c.type === 'added' && pc) {
-                    pc.addIceCandidate(new RTCIceCandidate(c.doc.data())).catch(function(){});
-                }
-            });
-        });
+// २. कॉल उचलणारा (Receiver)
+async function answerIncomingCall(mode) {
+    const isVideo = (mode === 'video');
+    const room = [me.id, friend.id].sort().join("_");
+    const callDoc = db.collection('calls').doc(room);
+
+    const docSnap = await callDoc.get();
+    if (!docSnap.exists || !docSnap.data().offer) {
+        alert("समोरच्या व्यक्तीने कॉल बंद केला आहे.");
+        return;
     }
+
+    const ok = await setupMediaAndPeer(isVideo);
+    if (!ok) return;
+
+    document.getElementById('call-status').innerText = "🟢 कॉल जोडला जात आहे...";
+    const offerCand = callDoc.collection('offerCandidates');
+    const ansCand = callDoc.collection('answerCandidates');
+
+    pc.onicecandidate = function(e) {
+        if (e.candidate) ansCand.add(e.candidate.toJSON());
+    };
+
+    await pc.setRemoteDescription(new RTCSessionDescription(docSnap.data().offer));
+    const ans = await pc.createAnswer();
+    await pc.setLocalDescription(ans);
+    await callDoc.update({ answer: { type: ans.type, sdp: ans.sdp } });
+
+    candUnsub = offerCand.onSnapshot(function(s) {
+        s.docChanges().forEach(function(c) {
+            if (c.type === 'added' && pc) {
+                pc.addIceCandidate(new RTCIceCandidate(c.doc.data())).catch(function(){});
+            }
+        });
+    });
 }
 
 async function endVideoCall() {
-    if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+    if (localStream) { localStream.getTracks().forEach(function(t) { t.stop(); }); localStream = null; }
     if (pc) { pc.close(); pc = null; }
     if (callUnsub) { callUnsub(); callUnsub = null; }
-    if (me && friend) await db.collection('calls').doc([me.id, friend.id].sort().join("_")).delete().catch(() => {});
+    if (candUnsub) { candUnsub(); candUnsub = null; }
+    if (me && friend) await db.collection('calls').doc([me.id, friend.id].sort().join("_")).delete().catch(function(){});
     document.getElementById('remote-video').srcObject = null;
     document.getElementById('local-video').srcObject = null;
     document.getElementById('call-box').style.display = 'none';
