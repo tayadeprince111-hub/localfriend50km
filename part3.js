@@ -1,19 +1,48 @@
 function makeUserCard(u, extraText) {
     const card = document.createElement('div');
     card.className = 'user-card';
+    const unreadList = me.unreadFrom || new Array();
+    const hasUnread = unreadList.includes(u.id);
+    if (hasUnread) {
+        card.style.borderColor = "#22c55e";
+        card.style.background = "#0f291e";
+    }
+
     const left = document.createElement('div'); left.className = 'row';
     const img = document.createElement('img'); img.className = 'avatar'; img.src = picUrl(u);
     const isFriend = (u.followers || new Array()).includes(me.id);
     if (u.isPrivate && !isFriend) img.style.filter = "blur(3px)";
+
     const info = document.createElement('div');
     const title = document.createElement('b'); title.style.color = "#fff"; title.textContent = u.name + (u.isPrivate ? " 🔒" : "");
     const idSpan = document.createElement('small'); idSpan.style.color = "#38bdf8"; idSpan.textContent = " @" + u.id;
-    const sub = document.createElement('small'); sub.style.color = "#94a3b8";
-    sub.textContent = (u.isPrivate && !isFriend) ? "Private Account • प्रोफाइल पहा" : extraText;
-    info.appendChild(title); info.appendChild(idSpan); info.appendChild(document.createElement('br')); info.appendChild(sub);
+    info.appendChild(title); info.appendChild(idSpan);
+
+    if (hasUnread) {
+        const badge = document.createElement('span');
+        badge.textContent = " 🟢 नवीन मेसेज";
+        badge.style.cssText = "background:#16a34a; color:#fff; font-size:10px; padding:2px 6px; border-radius:10px; margin-left:5px; font-weight:bold;";
+        info.appendChild(badge);
+    }
+
+    const sub = document.createElement('small');
+    sub.style.color = hasUnread ? "#4ade80" : "#94a3b8";
+    sub.textContent = hasUnread ? "नवीन मेसेज आला आहे • उघडून पहा" : ((u.isPrivate && !isFriend) ? "Private Account • प्रोफाइल पहा" : extraText);
+    info.appendChild(document.createElement('br')); info.appendChild(sub);
     left.appendChild(img); left.appendChild(info);
-    const btn = document.createElement('button'); btn.className = 'chat-open-btn'; btn.textContent = "प्रोफाइल पहा";
-    btn.onclick = function() { viewUserProfile(u); };
+
+    const btn = document.createElement('button');
+    btn.className = 'chat-open-btn';
+    btn.textContent = hasUnread ? "💬 मेसेज पहा" : "प्रोफाइल पहा";
+    if (hasUnread) btn.style.background = "#16a34a";
+    btn.onclick = function() {
+        if (hasUnread) {
+            clearUnreadFrom(u.id);
+            openChat(u);
+        } else {
+            viewUserProfile(u);
+        }
+    };
     card.appendChild(left); card.appendChild(btn);
     return card;
 }
@@ -40,15 +69,24 @@ function watchUsers() {
 
 function renderList() {
     const div = document.getElementById('list'); div.innerHTML = "";
-    const myB = me.blocked || new Array(); let n = 0;
+    const myB = me.blocked || new Array();
+    const unreadList = me.unreadFrom || new Array();
+    let nearbyUsers = new Array();
+
     all.forEach(function(u) {
         const uB = u.blocked || new Array();
         if (u.id !== me.id && !myB.includes(u.id) && !uB.includes(me.id)) {
             const km = distKm(me.lat, me.lon, u.lat, u.lon);
-            if (km <= 50) { n++; div.appendChild(makeUserCard(u, u.gender + ", " + u.age + " • " + km.toFixed(1) + " किमी दूर")); }
+            if (km <= 50) nearbyUsers.push({ user: u, km: km, unread: unreadList.includes(u.id) });
         }
     });
-    if (n === 0) div.innerHTML = "<p style='color:#94a3b8; font-size:14px;'>सध्या ५० किमी परिसरात कोणी नाही.</p>";
+
+    nearbyUsers.sort(function(a, b) { return (b.unread ? 1 : 0) - (a.unread ? 1 : 0); });
+
+    nearbyUsers.forEach(function(item) {
+        div.appendChild(makeUserCard(item.user, item.user.gender + ", " + item.user.age + " • " + item.km.toFixed(1) + " किमी दूर"));
+    });
+    if (nearbyUsers.length === 0) div.innerHTML = "<p style='color:#94a3b8; font-size:14px;'>सध्या ५० किमी परिसरात कोणी नाही.</p>";
 }
 
 function findUser() {
@@ -63,7 +101,6 @@ function findUser() {
         }
     });
 }
-
 function viewUserProfile(u) {
     viewedUser = u;
     document.getElementById('s2').style.display = 'none';
@@ -90,6 +127,7 @@ function viewUserProfile(u) {
         else { reqBtn.innerText = "➕ Follow Request पाठवा"; reqBtn.disabled = false; reqBtn.style.background = "#2563eb"; }
     }
 }
+
 function renderFriendPhotoGrid(u) {
     const grid = document.getElementById('vp-photo-grid');
     const posts = u.posts || new Array();
@@ -174,16 +212,6 @@ function renderNotifications() {
     });
 }
 
-function clearNotifications() {
-    db.collection("users").doc(me.id).update({ notifs: new Array(), hasNewNotif: false });
-}
-
-function closeProfileView() {
-    document.getElementById('s-view-profile').style.display = 'none';
-    document.getElementById('s2').style.display = 'block';
-}
-
-function proceedToChat() {
-    document.getElementById('s-view-profile').style.display = 'none';
-    openChat(viewedUser);
-}
+function clearNotifications() { db.collection("users").doc(me.id).update({ notifs: new Array(), hasNewNotif: false }); }
+function closeProfileView() { document.getElementById('s-view-profile').style.display = 'none'; document.getElementById('s2').style.display = 'block'; }
+function proceedToChat() { document.getElementById('s-view-profile').style.display = 'none'; openChat(viewedUser); }
