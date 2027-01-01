@@ -1,8 +1,8 @@
 const cfg = {
     apiKey: "AIzaSyA_HqMMIeSMLhR09K4WxgcoSrDf5ZmUJM",
-    authDomain: "friendapp-97cbe" + ".firebaseapp.com",
+    authDomain: "https://firebaseapp.com",
     projectId: "friendapp-97cbe",
-    storageBucket: "friendapp-97cbe" + ".firebasestorage.app",
+    storageBucket: "friendapp-97cbe.firebasestorage.app",
     messagingSenderId: "975398722589",
     appId: "1:975398722589:web:14acdb19570a82d818faf4"
 };
@@ -17,7 +17,7 @@ if (typeof emailjs !== 'undefined' && EMAILJS_PUBLIC_KEY !== "तुमची_PU
     emailjs.init(EMAILJS_PUBLIC_KEY);
 }
 
-let me = null, friend = null, viewedUser = null, all = new Array(), myPhoto = "";
+let me = null, friend = null, viewedUser = null, all = [], myPhoto = "";
 let generatedOtp = null, resetTargetId = null;
 
 function showAuthForm(type) {
@@ -29,12 +29,11 @@ function showAuthForm(type) {
 
 function picUrl(u) {
     if (u && u.photo && u.photo.length > 20) return u.photo;
-    const base = "https://ui-avatars" + ".com/api/?background=2563eb&color=fff&name=";
-    return base + encodeURIComponent((u && u.name) ? u.name : "U");
+    return "https://ui-avatars.com" + encodeURIComponent((u && u.name) ? u.name : "U");
 }
 
 function loadPic() {
-    const f = document.getElementById('p-file').files.item(0);
+    const f = document.getElementById('p-file').files[0];
     if (!f) return;
     const r = new FileReader();
     r.onload = function(e) {
@@ -57,12 +56,13 @@ window.onload = function() {
         db.collection("users").doc(savedId).get().then(function(doc) {
             if (doc.exists) {
                 me = doc.data();
-                if (!me.blocked) me.blocked = new Array();
+                if (!me.blocked) me.blocked = [];
                 showHome();
             }
         });
     }
 };
+
 function signupUser() {
     const id = document.getElementById('uid').value.trim().toLowerCase().replace(/\s+/g, '_');
     const contact = document.getElementById('ucontact').value.trim().toLowerCase();
@@ -89,7 +89,7 @@ function signupUser() {
             return;
         }
         navigator.geolocation.getCurrentPosition(function(pos) {
-            me = { id: id, contact: contact, password: pass, name: name, age: age, gender: gender, photo: myPhoto, isPrivate: false, followers: new Array(), requests: new Array(), likes: new Array(), posts: new Array(), notifs: new Array(), blocked: new Array(), unreadFrom: new Array(), lat: pos.coords.latitude, lon: pos.coords.longitude };
+            me = { id: id, contact: contact, password: pass, name: name, age: age, gender: gender, photo: myPhoto, isPrivate: false, followers: [], requests: [], likes: [], posts: [], notifs: [], blocked: [], unreadFrom: [], lat: pos.coords.latitude, lon: pos.coords.longitude };
             db.collection("users").doc(id).set(me).then(function() {
                 localStorage.setItem("lf_uid", me.id);
                 showHome();
@@ -136,14 +136,14 @@ function loginUser() {
             me = foundUser;
             me.lat = pos.coords.latitude;
             me.lon = pos.coords.longitude;
-            if (!me.blocked) me.blocked = new Array();
+            if (!me.blocked) me.blocked = [];
             db.collection("users").doc(me.id).update({ lat: me.lat, lon: me.lon }).then(function() {
                 localStorage.setItem("lf_uid", me.id);
                 showHome();
             });
         }, function() {
             me = foundUser;
-            if (!me.blocked) me.blocked = new Array();
+            if (!me.blocked) me.blocked = [];
             localStorage.setItem("lf_uid", me.id);
             showHome();
         });
@@ -210,7 +210,7 @@ function updateMyProfileUI() {
     document.getElementById('prof-name').innerText = me.name;
     document.getElementById('prof-id').innerText = "@" + me.id;
     document.getElementById('prof-details').innerText = me.gender + " • वय: " + me.age;
-    document.getElementById('prof-likes-count').innerText = "❤️ " + (me.likes || new Array()).length + " Likes";
+    document.getElementById('prof-likes-count').innerText = "❤️ " + (me.likes || []).length + " Likes";
     updatePrivacyUI();
     renderMyPhotoGrid();
 }
