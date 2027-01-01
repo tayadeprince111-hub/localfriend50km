@@ -10,9 +10,7 @@ function proceedToAudioCall() {
     startCall('audio');
 }
 
-function videoCall() {
-    startCall('video');
-}
+function videoCall() { startCall('video'); }
 
 function blockFromProfile() {
     friend = viewedUser;
@@ -36,10 +34,7 @@ function renderBlocked() {
     const box = document.getElementById('blk-box');
     box.innerHTML = "";
     const b = me.blocked || new Array();
-    if (b.length === 0) {
-        box.innerHTML = "कोणीही ब्लॉक नाही";
-        return;
-    }
+    if (b.length === 0) { box.innerHTML = "कोणीही ब्लॉक नाही"; return; }
     b.forEach(function(id) {
         const row = document.createElement('div');
         row.className = 'row';
@@ -51,9 +46,28 @@ function renderBlocked() {
         btn.textContent = "अनब्लॉक";
         btn.style.cssText = "padding:4px 10px; font-size:12px; background:#16a34a;";
         btn.onclick = function() { unblock(id); };
-        row.appendChild(span);
-        row.appendChild(btn);
+        row.appendChild(span); row.appendChild(btn);
         box.appendChild(row);
+    });
+}
+
+function clearUnreadFrom(senderId) {
+    if (!me) return;
+    const list = (me.unreadFrom || new Array()).filter(function(x) { return x !== senderId; });
+    me.unreadFrom = list;
+    db.collection("users").doc(me.id).update({ unreadFrom: list }).catch(function(){});
+}
+
+function markUnreadForFriend(targetId) {
+    const ref = db.collection("users").doc(targetId);
+    ref.get().then(function(doc) {
+        if (doc.exists) {
+            const list = doc.data().unreadFrom || new Array();
+            if (!list.includes(me.id)) {
+                list.push(me.id);
+                ref.update({ unreadFrom: list });
+            }
+        }
     });
 }
 
@@ -61,10 +75,7 @@ const emojiList = ["😀","😂","😍","🥰","😘","😎","🥳","🤩","😇
 
 function toggleEmojiPicker() {
     const box = document.getElementById('emoji-box');
-    if (box.style.display === 'flex') {
-        box.style.display = 'none';
-        return;
-    }
+    if (box.style.display === 'flex') { box.style.display = 'none'; return; }
     box.innerHTML = "";
     emojiList.forEach(function(em) {
         const btn = document.createElement('span');
@@ -89,6 +100,7 @@ function showIncomingToast(senderUser, msgPreview) {
     toast.style.display = 'flex';
     toast.onclick = function() {
         toast.style.display = 'none';
+        clearUnreadFrom(senderUser.id);
         openChat(senderUser);
     };
     if (toastTimer) clearTimeout(toastTimer);
@@ -109,7 +121,7 @@ function listenAllIncomingMessages() {
             if (data.callMode) {
                 const modal = document.getElementById('incoming-call-modal');
                 document.getElementById('inc-call-pic').src = picUrl(senderObj);
-                document.getElementById('inc-call-name').innerText = senderObj.name;
+                document.getElementById('inc-call-name').innerText = senderObj.name + " (@" + senderObj.id + ")";
                 document.getElementById('inc-call-type').innerText = data.callMode === 'video' ? "📹 व्हिडिओ कॉल येत आहे..." : "📞 ऑडिओ कॉल येत आहे...";
                 modal.style.display = 'flex';
 
@@ -124,15 +136,46 @@ function listenAllIncomingMessages() {
                 };
             } else {
                 const isChatOpen = (document.getElementById('s3').style.display === 'block' && friend && friend.id === data.fromId);
-                if (!isChatOpen) showIncomingToast(senderObj, data.text);
+                const drawer = document.getElementById('incall-chat-drawer');
+                const isInCallChatOpen = (drawer && drawer.style.display === 'flex' && friend && friend.id === data.fromId);
+                if (isChatOpen || isInCallChatOpen) {
+                    clearUnreadFrom(data.fromId);
+                } else {
+                    showIncomingToast(senderObj, data.text);
+                }
             }
         }
     });
 }
 let chatUnsub = null;
 
+function renderMessageNodes(container, list) {
+    if (!container) return;
+    container.innerHTML = "";
+    list.forEach(function(m) {
+        const div = document.createElement('div');
+        div.className = "m " + (m.s === me.id ? "me" : "other");
+        if (m.img) {
+            const im = document.createElement('img');
+            im.src = m.img;
+            div.appendChild(im);
+        } else {
+            const p = document.createElement('span');
+            p.textContent = m.txt;
+            div.appendChild(p);
+        }
+        const tm = document.createElement('span');
+        tm.className = 'msg-time';
+        tm.textContent = m.timeStr || "आत्ताच";
+        div.appendChild(tm);
+        container.appendChild(div);
+    });
+    container.scrollTop = container.scrollHeight;
+}
+
 function openChat(u) {
     friend = u;
+    clearUnreadFrom(u.id);
     document.getElementById('s2').style.display = 'none';
     document.getElementById('s3').style.display = 'block';
     document.getElementById('emoji-box').style.display = 'none';
@@ -144,39 +187,20 @@ function openChat(u) {
     const cid = [me.id, u.id].sort().join("_");
     
     chatUnsub = db.collection("chats").doc(cid).collection("messages").onSnapshot(function(snap) {
-        const box = document.getElementById('msgs');
-        box.innerHTML = "";
         let list = new Array();
         snap.forEach(function(d) { list.push(d.data()); });
         list.sort(function(a, b) { return (a.ts || 0) - (b.ts || 0); });
 
-        list.forEach(function(m) {
-            const div = document.createElement('div');
-            div.className = "m " + (m.s === me.id ? "me" : "other");
-            if (m.img) {
-                const im = document.createElement('img');
-                im.src = m.img;
-                div.appendChild(im);
-            } else {
-                const p = document.createElement('span');
-                p.textContent = m.txt;
-                div.appendChild(p);
-            }
-            const tm = document.createElement('span');
-            tm.className = 'msg-time';
-            tm.textContent = m.timeStr || "आत्ताच";
-            div.appendChild(tm);
-            box.appendChild(div);
-        });
-        box.scrollTop = box.scrollHeight;
+        renderMessageNodes(document.getElementById('msgs'), list);
+        renderMessageNodes(document.getElementById('incall-msgs'), list);
     });
 }
 
-function sendTxt(imgData) {
+function sendTxt(imgData, customText) {
     const inp = document.getElementById('txt');
-    const textVal = inp.value.trim();
+    const textVal = (customText !== undefined) ? customText.trim() : inp.value.trim();
     if (!textVal && !imgData) return;
-    if (!me || !friend) { alert("कृपया पुन्हा लॉगिन करा!"); return; }
+    if (!me || !friend) return;
 
     document.getElementById('emoji-box').style.display = 'none';
     const cid = [me.id, friend.id].sort().join("_");
@@ -190,6 +214,8 @@ function sendTxt(imgData) {
         timeStr: nowTime
     });
 
+    markUnreadForFriend(friend.id);
+
     db.collection("alerts").doc(friend.id).set({
         fromId: me.id,
         fromName: me.name,
@@ -197,6 +223,18 @@ function sendTxt(imgData) {
         text: imgData ? "📷 फोटो पाठवला आहे" : textVal,
         time: Date.now()
     });
+    if (customText === undefined) inp.value = "";
+}
+
+function toggleInCallChat() {
+    const drawer = document.getElementById('incall-chat-drawer');
+    if (drawer) drawer.style.display = (drawer.style.display === 'flex') ? 'none' : 'flex';
+}
+
+function sendInCallTxt() {
+    const inp = document.getElementById('incall-txt');
+    if (!inp || !inp.value.trim()) return;
+    sendTxt("", inp.value);
     inp.value = "";
 }
 
@@ -240,6 +278,11 @@ const servers = {
 
 async function setupMediaAndPeer(isVideo) {
     document.getElementById('call-box').style.display = 'block';
+    const drawer = document.getElementById('incall-chat-drawer');
+    if (drawer) drawer.style.display = 'none';
+    const titleEl = document.getElementById('call-peer-title');
+    if (titleEl) titleEl.innerText = (isVideo ? "📹 " : "📞 ") + friend.name + " (@" + friend.id + ")";
+
     const remoteVid = document.getElementById('remote-video');
     const localVid = document.getElementById('local-video');
     const remoteAud = document.getElementById('remote-audio');
@@ -283,13 +326,13 @@ async function setupMediaAndPeer(isVideo) {
             remoteAud.srcObject = remoteStreamObj;
             remoteAud.play().catch(function(){});
         }
-        document.getElementById('call-status').innerText = isVideo ? "🟢 व्हिडिओ आणि आवाज सुरू आहे" : "🟢 ऑडिओ कॉल सुरू आहे";
+        document.getElementById('call-status').innerText = isVideo ? "🟢 व्हिडिओ व आवाज सुरू आहे" : "🟢 ऑडिओ कॉल सुरू आहे";
     };
 
     pc.oniceconnectionstatechange = function() {
         if (!pc) return;
         if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
-            document.getElementById('call-status').innerText = isVideo ? "🟢 व्हिडिओ आणि आवाज सुरू आहे" : "🟢 ऑडिओ कॉल सुरू आहे";
+            document.getElementById('call-status').innerText = isVideo ? "🟢 व्हिडिओ व आवाज सुरू आहे" : "🟢 ऑडिओ कॉल सुरू आहे";
         } else if (pc.iceConnectionState === 'checking') {
             document.getElementById('call-status').innerText = "🔄 नेटवर्क जोडत आहे...";
         } else if (pc.iceConnectionState === 'failed') {
@@ -396,6 +439,8 @@ async function endVideoCall() {
     document.getElementById('remote-video').srcObject = null;
     document.getElementById('local-video').srcObject = null;
     if (document.getElementById('remote-audio')) document.getElementById('remote-audio').srcObject = null;
+    const drawer = document.getElementById('incall-chat-drawer');
+    if (drawer) drawer.style.display = 'none';
     document.getElementById('call-box').style.display = 'none';
 }
 
