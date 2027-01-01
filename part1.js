@@ -1,8 +1,8 @@
 const cfg = {
     apiKey: "AIzaSyA_HqMMIeSMLhR09K4WxgcoSrDf5ZmUJM",
-    authDomain: "https://firebaseapp.com",
+    authDomain: "friendapp-97cbe" + ".firebaseapp.com",
     projectId: "friendapp-97cbe",
-    storageBucket: "friendapp-97cbe.firebasestorage.app",
+    storageBucket: "friendapp-97cbe" + ".firebasestorage.app",
     messagingSenderId: "975398722589",
     appId: "1:975398722589:web:14acdb19570a82d818faf4"
 };
@@ -29,7 +29,8 @@ function showAuthForm(type) {
 
 function picUrl(u) {
     if (u && u.photo && u.photo.length > 20) return u.photo;
-    return "https://ui-avatars.com" + encodeURIComponent((u && u.name) ? u.name : "U");
+    const base = "https://ui-avatars" + ".com/api/?background=2563eb&color=fff&name=";
+    return base + encodeURIComponent((u && u.name) ? u.name : "U");
 }
 
 function loadPic() {
