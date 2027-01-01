@@ -180,4 +180,23 @@
         <video id="local-video" autoplay muted playsinline></video>
         <audio id="remote-audio" autoplay playsinline></audio>
 
-        <div id="incall-chat-drawer" style="display:none; position:absolute; bottom:0; left:0; width:100%; height:52%; background:rgba(15,23,42,0.95); border-top:2px solid #38bdf8; flex-direction:column; z-index:20;">
+        <div id="incall-chat-drawer" 
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 12px; background:#1e293b; border-bottom:1px solid #334155;">
+                <b style="font-size:12px; color:#38bdf8;">💬 चालू कॉलमधील चॅट</b>
+                <button onclick="toggleInCallChat()" style="width:auto; padding:2px 8px; background:#dc2626; font-size:12px; margin:0;">✕</button>
+            </div>
+            <div id="incall-msgs" style="flex:1; overflow-y:auto; padding:8px; display:flex; flex-direction:column; gap:6px;"></div>
+            <div style="display:flex; gap:6px; padding:6px; background:#1e293b;">
+                <input type="text" id="incall-txt" placeholder="कॉलवर असताना मेसेज लिहा..." style="margin:0; padding:8px; font-size:13px;" onkeypress="if(event.key==='Enter') sendInCallTxt()">
+                <button onclick="sendInCallTxt()" class="send-btn" style="padding:8px 14px;">➤</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="auth_v2.js"></script>
+<script src="part2.js"></script>
+<script src="part3.js"></script>
+<script src="part4.js"></script>
+</body>
+</html>
