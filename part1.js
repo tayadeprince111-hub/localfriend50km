@@ -30,7 +30,7 @@ function showAuthForm(type) {
 function picUrl(u) {
     if (u && u.photo && u.photo.length > 20) return u.photo;
     const base = "https://ui-avatars" + ".com/api/?background=2563eb&color=fff&name=";
-    return base + encodeURIComponent(u.name || "U");
+    return base + encodeURIComponent((u && u.name) ? u.name : "U");
 }
 
 function loadPic() {
@@ -63,7 +63,6 @@ window.onload = function() {
         });
     }
 };
-
 function signupUser() {
     const id = document.getElementById('uid').value.trim().toLowerCase().replace(/\s+/g, '_');
     const contact = document.getElementById('ucontact').value.trim().toLowerCase();
@@ -75,9 +74,8 @@ function signupUser() {
     const btn = document.getElementById('go-btn');
 
     if (id.length < 3) { alert("कृपया किमान ३ अक्षरी युनिक ID निवडा!"); return; }
-    if (!contact.includes("@")) { alert("कृपया वैध Email पत्ता टाका (उदा. name@gmail.com)!"); return; }
-    if (pass.length < 4) { alert("कृपया किमान ४ अक्षरी पासवर्ड ठेवा!"); return; }
-    if (pass !== pass2) { alert("दोन्ही पासवर्ड जुळत नाहीत!"); return; }
+    if (!contact.includes("@")) { alert("कृपया वैध Email पत्ता टाका!"); return; }
+    if (pass.length < 4 || pass !== pass2) { alert("कृपया किमान ४ अक्षरी समान पासवर्ड दोन्ही बॉक्समध्ये टाका!"); return; }
     if (!name || age < 18) { alert("कृपया तुमचे नाव आणि १८+ वय टाका!"); return; }
 
     btn.innerText = "तपासत आहे...";
@@ -85,19 +83,13 @@ function signupUser() {
 
     db.collection("users").doc(id).get().then(function(doc) {
         if (doc.exists) {
-            alert("हा युनिक ID आधीच घेतला गेला आहे! कृपया दुसरा ID निवडा.");
+            alert("हा युनिक ID आधीच घेतला गेला आहे! दुसरा निवडा.");
             btn.innerText = "अकाउंट तयार करा (Sign Up)";
             btn.disabled = false;
             return;
         }
-
         navigator.geolocation.getCurrentPosition(function(pos) {
-            me = {
-                id: id, contact: contact, password: pass, name: name, age: age, gender: gender,
-                photo: myPhoto, isPrivate: false, followers: new Array(), requests: new Array(),
-                likes: new Array(), posts: new Array(), notifs: new Array(), blocked: new Array(),
-                lat: pos.coords.latitude, lon: pos.coords.longitude
-            };
+            me = { id: id, contact: contact, password: pass, name: name, age: age, gender: gender, photo: myPhoto, isPrivate: false, followers: new Array(), requests: new Array(), likes: new Array(), posts: new Array(), notifs: new Array(), blocked: new Array(), unreadFrom: new Array(), lat: pos.coords.latitude, lon: pos.coords.longitude };
             db.collection("users").doc(id).set(me).then(function() {
                 localStorage.setItem("lf_uid", me.id);
                 showHome();
@@ -115,7 +107,7 @@ function loginUser() {
     const passInput = document.getElementById('login-pass').value.trim();
     const btn = document.getElementById('login-btn');
 
-    if (!userInput || !passInput) { alert("कृपया ID किंवा Email आणि पासवर्ड दोन्ही टाका!"); return; }
+    if (!userInput || !passInput) { alert("कृपया ID किंवा Email आणि पासवर्ड टाका!"); return; }
 
     btn.innerText = "लॉगिन होत आहे...";
     btn.disabled = true;
@@ -128,13 +120,13 @@ function loginUser() {
         });
 
         if (!foundUser) {
-            alert("हे अकाउंट सापडले नाही! कृपया नवीन अकाउंट बनवा (Sign Up).");
+            alert("हे अकाउंट सापडले नाही! कृपया नवीन अकाउंट बनवा.");
             btn.innerText = "लॉगिन करा (Log In)";
             btn.disabled = false;
             return;
         }
         if (foundUser.password !== passInput) {
-            alert("पासवर्ड चुकीचा आहे! पुन्हा प्रयत्न करा.");
+            alert("पासवर्ड चुकीचा आहे!");
             btn.innerText = "लॉगिन करा (Log In)";
             btn.disabled = false;
             return;
@@ -163,27 +155,22 @@ function sendResetOtp() {
     const emailInput = document.getElementById('fp-contact').value.trim().toLowerCase();
     const btn = document.getElementById('send-otp-btn');
 
-    if (!idInput || !emailInput.includes("@")) { alert("कृपया तुमचा युनिक ID आणि नोंदणी केलेला Email टाका!"); return; }
+    if (!idInput || !emailInput.includes("@")) { alert("कृपया युनिक ID आणि नोंदणी केलेला Email टाका!"); return; }
 
     btn.innerText = "OTP पाठवत आहे...";
     btn.disabled = true;
 
     db.collection("users").doc(idInput).get().then(function(doc) {
         if (!doc.exists || doc.data().contact !== emailInput) {
-            alert("हा ID किंवा Email जुळत नाही! बरोबर माहिती तपासा.");
+            alert("हा ID किंवा Email जुळत नाही!");
             btn.innerText = "📩 Email वर OTP पाठवा";
             btn.disabled = false;
             return;
         }
-
         generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
         resetTargetId = idInput;
-
-        emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
-            to_email: emailInput,
-            otp: generatedOtp
-        }).then(function() {
-            alert("✅ तुमच्या Email (" + emailInput + ") वर ६-अंकी OTP पाठवला आहे!");
+        emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, { to_email: emailInput, otp: generatedOtp }).then(function() {
+            alert("✅ तुमच्या Email वर ६-अंकी OTP पाठवला आहे!");
             document.getElementById('otp-verify-section').style.display = 'block';
             btn.innerText = "🔄 पुन्हा OTP पाठवा";
             btn.disabled = false;
@@ -200,11 +187,11 @@ function verifyAndResetPassword() {
     const newPass = document.getElementById('fp-newpass').value.trim();
     const newPass2 = document.getElementById('fp-newpass2').value.trim();
 
-    if (userOtp !== generatedOtp) { alert("❌ चुकीचा OTP! तुमच्या Email मधील ६-अंकी नंबर तपासा."); return; }
-    if (newPass.length < 4 || newPass !== newPass2) { alert("कृपया किमान ४ अक्षरी पासवर्ड टाका आणि दोन्ही बॉक्समध्ये एकच पासवर्ड लिहा."); return; }
+    if (userOtp !== generatedOtp) { alert("❌ चुकीचा OTP!"); return; }
+    if (newPass.length < 4 || newPass !== newPass2) { alert("किमान ४ अक्षरी समान पासवर्ड टाका!"); return; }
 
     db.collection("users").doc(resetTargetId).update({ password: newPass }).then(function() {
-        alert("🎉 पासवर्ड यशस्वीरीत्या बदलला आहे! आता नवीन पासवर्डने लॉगिन करा.");
+        alert("🎉 पासवर्ड बदलला आहे! आता लॉगिन करा.");
         generatedOtp = null;
         showAuthForm('login');
     });
