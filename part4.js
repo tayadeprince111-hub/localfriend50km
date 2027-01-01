@@ -20,20 +20,20 @@ function blockFromProfile() {
 
 function blockNow() {
     if (!confirm(friend.name + " ला ब्लॉक करायचे?")) return;
-    const b = me.blocked || new Array();
+    const b = me.blocked || [];
     b.push(friend.id);
     db.collection("users").doc(me.id).update({ blocked: b }).then(goBack);
 }
 
 function unblock(id) {
-    const b = (me.blocked || new Array()).filter(function(x) { return x !== id; });
+    const b = (me.blocked || []).filter(function(x) { return x !== id; });
     db.collection("users").doc(me.id).update({ blocked: b });
 }
 
 function renderBlocked() {
     const box = document.getElementById('blk-box');
     box.innerHTML = "";
-    const b = me.blocked || new Array();
+    const b = me.blocked || [];
     if (b.length === 0) { box.innerHTML = "कोणीही ब्लॉक नाही"; return; }
     b.forEach(function(id) {
         const row = document.createElement('div');
@@ -53,7 +53,7 @@ function renderBlocked() {
 
 function clearUnreadFrom(senderId) {
     if (!me) return;
-    const list = (me.unreadFrom || new Array()).filter(function(x) { return x !== senderId; });
+    const list = (me.unreadFrom || []).filter(function(x) { return x !== senderId; });
     me.unreadFrom = list;
     db.collection("users").doc(me.id).update({ unreadFrom: list }).catch(function(){});
 }
@@ -62,7 +62,7 @@ function markUnreadForFriend(targetId) {
     const ref = db.collection("users").doc(targetId);
     ref.get().then(function(doc) {
         if (doc.exists) {
-            const list = doc.data().unreadFrom || new Array();
+            const list = doc.data().unreadFrom || [];
             if (!list.includes(me.id)) {
                 list.push(me.id);
                 ref.update({ unreadFrom: list });
@@ -118,6 +118,14 @@ function listenAllIncomingMessages() {
         const data = doc.data();
         if (data && data.time && data.time > startTime && data.fromId !== me.id) {
             const senderObj = all.find(function(u) { return u.id === data.fromId; }) || { id: data.fromId, name: data.fromName || data.fromId };
+            
+            if (data.callMode === 'ended') {
+                const modal = document.getElementById('incoming-call-modal');
+                if (modal) modal.style.display = 'none';
+                closeCallUIOnly();
+                return;
+            }
+
             if (data.callMode) {
                 const modal = document.getElementById('incoming-call-modal');
                 document.getElementById('inc-call-pic').src = picUrl(senderObj);
@@ -133,6 +141,7 @@ function listenAllIncomingMessages() {
                 document.getElementById('inc-reject-btn').onclick = function() {
                     modal.style.display = 'none';
                     db.collection('calls').doc([me.id, senderObj.id].sort().join("_")).delete().catch(function(){});
+                    db.collection("alerts").doc(senderObj.id).set({ fromId: me.id, callMode: 'ended', time: Date.now() });
                 };
             } else {
                 const isChatOpen = (document.getElementById('s3').style.display === 'block' && friend && friend.id === data.fromId);
@@ -187,7 +196,7 @@ function openChat(u) {
     const cid = [me.id, u.id].sort().join("_");
     
     chatUnsub = db.collection("chats").doc(cid).collection("messages").onSnapshot(function(snap) {
-        let list = new Array();
+        let list = [];
         snap.forEach(function(d) { list.push(d.data()); });
         list.sort(function(a, b) { return (a.ts || 0) - (b.ts || 0); });
 
@@ -228,7 +237,17 @@ function sendTxt(imgData, customText) {
 
 function toggleInCallChat() {
     const drawer = document.getElementById('incall-chat-drawer');
-    if (drawer) drawer.style.display = (drawer.style.display === 'flex') ? 'none' : 'flex';
+    if (!drawer) return;
+    if (drawer.style.display === 'flex') {
+        drawer.style.display = 'none';
+    } else {
+        drawer.style.zIndex = "9999";
+        drawer.style.display = 'flex';
+        const box = document.getElementById('incall-msgs');
+        if (box) box.scrollTop = box.scrollHeight;
+        const inp = document.getElementById('incall-txt');
+        if (inp) inp.focus();
+    }
 }
 
 function sendInCallTxt() {
@@ -236,11 +255,12 @@ function sendInCallTxt() {
     if (!inp || !inp.value.trim()) return;
     sendTxt("", inp.value);
     inp.value = "";
+    inp.focus();
 }
 
 function sendPic() {
     const inp = document.getElementById('chat-pic');
-    const f = inp.files.item(0);
+    const f = inp.files[0];
     if (!f) return;
     const r = new FileReader();
     r.onload = function(e) {
@@ -305,7 +325,7 @@ async function setupMediaAndPeer(isVideo) {
         }
     } catch (e) {
         alert("कृपया ब्राउझरमध्ये Camera आणि Microphone ला Allow करा!");
-        endVideoCall();
+        closeCallUIOnly();
         return false;
     }
 
@@ -333,10 +353,8 @@ async function setupMediaAndPeer(isVideo) {
         if (!pc) return;
         if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
             document.getElementById('call-status').innerText = isVideo ? "🟢 व्हिडिओ व आवाज सुरू आहे" : "🟢 ऑडिओ कॉल सुरू आहे";
-        } else if (pc.iceConnectionState === 'checking') {
-            document.getElementById('call-status').innerText = "🔄 नेटवर्क जोडत आहे...";
-        } else if (pc.iceConnectionState === 'failed') {
-            document.getElementById('call-status').innerText = "⚠️ कनेक्शन तुटले, पुन्हा कॉल करा";
+        } else if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'closed') {
+            closeCallUIOnly();
         }
     };
     return true;
@@ -372,8 +390,12 @@ async function startCall(mode) {
         time: Date.now()
     });
 
-    let pending = new Array();
+    let pending = [];
     callUnsub = callDoc.onSnapshot(async function(s) {
+        if (!s.exists && pc && pc.currentRemoteDescription) {
+            closeCallUIOnly();
+            return;
+        }
         const d = s.data();
         if (pc && !pc.currentRemoteDescription && d && d.answer) {
             await pc.setRemoteDescription(new RTCSessionDescription(d.answer));
@@ -421,6 +443,10 @@ async function answerIncomingCall(mode) {
     await pc.setLocalDescription(ans);
     await callDoc.update({ answer: { type: ans.type, sdp: ans.sdp } });
 
+    callUnsub = callDoc.onSnapshot(function(s) {
+        if (!s.exists) closeCallUIOnly();
+    });
+
     candUnsub = offerCand.onSnapshot(function(s) {
         s.docChanges().forEach(function(c) {
             if (c.type === 'added' && pc) {
@@ -430,18 +456,24 @@ async function answerIncomingCall(mode) {
     });
 }
 
-async function endVideoCall() {
+function closeCallUIOnly() {
     if (localStream) { localStream.getTracks().forEach(function(t) { t.stop(); }); localStream = null; }
     if (pc) { pc.close(); pc = null; }
     if (callUnsub) { callUnsub(); callUnsub = null; }
     if (candUnsub) { candUnsub(); candUnsub = null; }
-    if (me && friend) await db.collection('calls').doc([me.id, friend.id].sort().join("_")).delete().catch(function(){});
-    document.getElementById('remote-video').srcObject = null;
-    document.getElementById('local-video').srcObject = null;
-    if (document.getElementById('remote-audio')) document.getElementById('remote-audio').srcObject = null;
-    const drawer = document.getElementById('incall-chat-drawer');
-    if (drawer) drawer.style.display = 'none';
-    document.getElementById('call-box').style.display = 'none';
+    const rv = document.getElementById('remote-video'); if (rv) rv.srcObject = null;
+    const lv = document.getElementById('local-video'); if (lv) lv.srcObject = null;
+    const ra = document.getElementById('remote-audio'); if (ra) ra.srcObject = null;
+    const drawer = document.getElementById('incall-chat-drawer'); if (drawer) drawer.style.display = 'none';
+    const cb = document.getElementById('call-box'); if (cb) cb.style.display = 'none';
+}
+
+async function endVideoCall() {
+    closeCallUIOnly();
+    if (me && friend) {
+        await db.collection('calls').doc([me.id, friend.id].sort().join("_")).delete().catch(function(){});
+        await db.collection("alerts").doc(friend.id).set({ fromId: me.id, callMode: 'ended', time: Date.now() }).catch(function(){});
+    }
 }
 
 function goBack() {
